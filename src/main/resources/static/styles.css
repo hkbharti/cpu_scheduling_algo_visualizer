@@ -79,6 +79,7 @@ fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
 .panel { min-width: 0; padding: 1.15rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--surface); box-shadow: 0 3px 8px #26345808; }
 .panel-note { color: var(--muted); font-size: .82rem; margin-top: .18rem; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: 1rem; }
+.workload-file-controls { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .85rem; }
 .process-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) repeat(4, minmax(0, 1fr)) 1.85rem; gap: .35rem; align-items: center; }
 .column-labels { margin-bottom: .35rem; color: var(--muted); font-size: .81rem; font-weight: 650; }
 .process-row input { padding-inline: .35rem; }

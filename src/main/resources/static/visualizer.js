@@ -7,6 +7,7 @@ const processes = byId("processes");
 const policyPicker = byId("replay-policy");
 const contextSwitchInput = byId("context-switch-cost");
 const compareQuanta = byId("compare-rr-quanta");
+const workloadFile = byId("workload-file");
 const roundRobinQuanta = [1, 2, 4];
 const example = [
     { id: "P1", arrival: 0, burst: 8, priority: 2, queue: 1 },
@@ -102,7 +103,7 @@ function element(tag, text = "", className = "") {
     return node;
 }
 
-function addProcess(process, focus = false) {
+function addProcess(process) {
     const row = byId("process-template").content.firstElementChild.cloneNode(true);
     for (const input of row.querySelectorAll("input")) {
         input.value = process[input.dataset.field] ?? 0;
@@ -115,8 +116,7 @@ function addProcess(process, focus = false) {
         markWorkloadEdited();
     });
     processes.append(row);
-    updateRowLabels();
-    if (focus) row.querySelector("input").focus();
+    return row;
 }
 
 function updateRowLabels() {
@@ -134,7 +134,8 @@ function updateRowLabels() {
 
 function loadWorkload(workload, quantum = 2) {
     processes.replaceChildren();
-    workload.forEach((process) => addProcess(process));
+    workload.forEach(addProcess);
+    updateRowLabels();
     for (const input of Object.values(quantumInputs)) input.value = quantum;
 }
 
@@ -392,6 +393,13 @@ function selectedPolicies() {
     return Array.from(form.querySelectorAll('input[name="policy"]:checked'), (input) => input.value);
 }
 
+function selectPolicies(algorithms) {
+    for (const input of form.querySelectorAll('input[name="policy"]')) {
+        input.checked = algorithms.includes(input.value);
+    }
+    updateQuantumFields();
+}
+
 function updateQuantumFields() {
     const selected = selectedPolicies();
     compareQuanta.disabled = !selected.includes("ROUND_ROBIN");
@@ -402,9 +410,7 @@ function updateQuantumFields() {
     }
 }
 
-form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (fields.disabled) return;
+function readConfiguration() {
     const workload = Array.from(processes.children, (row) => ({
         id: row.querySelector('[data-field="id"]').value.trim(),
         arrival: row.querySelector('[data-field="arrival"]').valueAsNumber,
@@ -421,26 +427,104 @@ form.addEventListener("submit", async (event) => {
         const input = quantumInputs[algorithm];
         policies.push(input ? { algorithm, quantum: input.valueAsNumber } : { algorithm });
     }
-    if (policies.length === 0) {
+    return { workload, policies, contextSwitchCost: contextSwitchInput.valueAsNumber };
+}
+
+function checkInteger(value, label, minimum = 0) {
+    if (!Number.isInteger(value) || value < minimum || value > 2147483647) {
+        throw new Error(`${label} must be an integer from ${minimum} to 2147483647.`);
+    }
+    return value;
+}
+
+function validateConfiguration(configuration) {
+    const { workload, policies, contextSwitchCost } = configuration ?? {};
+    if (!Array.isArray(workload) || workload.length < 1 || workload.length > 1000) {
+        throw new Error("Provide a workload with 1 to 1,000 processes.");
+    }
+    const ids = new Set();
+    const jobs = workload.map((process, index) => {
+        const label = `Process ${index + 1}`;
+        const id = typeof process?.id === "string" ? process.id.trim() : "";
+        if (!id || /[\r\n]/.test(id) || ids.has(id)) {
+            throw new Error(`${label} needs a unique, nonblank ID on one line.`);
+        }
+        ids.add(id);
+        return {
+            id,
+            arrival: checkInteger(process.arrival, `${label} arrival`),
+            burst: checkInteger(process.burst, `${label} burst`, 1),
+            priority: checkInteger(process.priority ?? 0, `${label} priority`),
+            queue: checkInteger(process.queue ?? 0, `${label} queue`),
+        };
+    });
+    if (!Array.isArray(policies) || policies.length < 1 || policies.length > 10) {
+        throw new Error("Provide 1 to 10 policy configurations.");
+    }
+    const algorithms = new Set();
+    const quanta = [];
+    let queueQuantum = 2;
+    for (const policy of policies) {
+        const algorithm = policy?.algorithm;
+        if (typeof algorithm !== "string" || !Object.hasOwn(policyNames, algorithm)) {
+            throw new Error("The file contains an unrecognized scheduling policy.");
+        }
+        if (algorithm === "ROUND_ROBIN") {
+            quanta.push(checkInteger(policy.quantum, "Round Robin quantum", 1));
+        } else {
+            if (algorithms.has(algorithm)) {
+                throw new Error(`Provide only one ${policyNames[algorithm]} configuration.`);
+            }
+            if (algorithm === "MULTILEVEL_QUEUE") {
+                queueQuantum = checkInteger(policy.quantum, "Multilevel Queue quantum", 1);
+            } else if (policy.quantum != null) {
+                throw new Error(`Omit quantum for ${policyNames[algorithm]}.`);
+            }
+        }
+        algorithms.add(algorithm);
+    }
+    const compareRoundRobin = quanta.length > 1;
+    if (compareRoundRobin && (quanta.length !== roundRobinQuanta.length
+            || !roundRobinQuanta.every((quantum) => quanta.includes(quantum)))) {
+        throw new Error("Use one Round Robin quantum or exactly the comparison set 1, 2, and 4.");
+    }
+    return {
+        jobs, algorithms: [...algorithms], compareRoundRobin,
+        roundRobinQuantum: compareRoundRobin ? 2 : (quanta[0] ?? 2),
+        queueQuantum, cost: checkInteger(contextSwitchCost ?? 0, "Context-switch cost"),
+    };
+}
+
+function setWorkloadBusy(busy) {
+    fields.disabled = busy;
+    for (const id of ["load-example", "import-workload", "export-workload"]) {
+        byId(id).disabled = busy;
+    }
+    experimentButtons.forEach((button) => { button.disabled = busy; });
+}
+
+form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (fields.disabled) return;
+    const configuration = readConfiguration();
+    if (configuration.policies.length === 0) {
         showErrors(["Select at least one policy to compare."]);
         return;
     }
     byId("request-errors").hidden = true;
     byId("request-status").textContent = "Comparing schedules…";
-    fields.disabled = true;
-    byId("load-example").disabled = true;
-    experimentButtons.forEach((button) => { button.disabled = true; });
+    setWorkloadBusy(true);
     try {
         const response = await fetch("/api/v1/simulations", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ workload, policies, contextSwitchCost: contextSwitchInput.valueAsNumber }),
+            body: JSON.stringify(configuration),
             signal: AbortSignal.timeout(15000),
         });
         const body = await response.json();
         if (response.ok) {
             results = body.results;
-            renderComparison(workload);
+            renderComparison(configuration.workload);
             byId("request-status").textContent = "Comparison ready.";
             if (activeExperiment) {
                 showCheckpoint(0);
@@ -456,9 +540,47 @@ form.addEventListener("submit", async (event) => {
         showErrors(["Could not load a comparison. Check the server and try again."]);
         byId("request-status").textContent = results.length ? "Showing the last successful comparison." : "";
     } finally {
-        fields.disabled = false;
-        byId("load-example").disabled = false;
-        experimentButtons.forEach((button) => { button.disabled = false; });
+        setWorkloadBusy(false);
+    }
+});
+
+byId("import-workload").addEventListener("click", () => workloadFile.click());
+workloadFile.addEventListener("change", async () => {
+    const file = workloadFile.files[0];
+    workloadFile.value = "";
+    if (!file || fields.disabled) return;
+    setWorkloadBusy(true);
+    try {
+        const imported = validateConfiguration(JSON.parse(await file.text()));
+        loadWorkload(imported.jobs, imported.roundRobinQuantum);
+        byId("mlq-quantum").value = imported.queueQuantum;
+        contextSwitchInput.value = imported.cost;
+        compareQuanta.checked = imported.compareRoundRobin;
+        selectPolicies(imported.algorithms);
+        markWorkloadEdited();
+        byId("request-status").textContent = "Workload imported. Select Compare schedules to run it.";
+    } catch (error) {
+        const message = error instanceof SyntaxError ? "The selected file does not contain valid JSON." : error.message;
+        showErrors([`Import failed. ${message}`]);
+    } finally {
+        setWorkloadBusy(false);
+    }
+});
+
+byId("export-workload").addEventListener("click", () => {
+    try {
+        const configuration = readConfiguration();
+        validateConfiguration(configuration);
+        const json = JSON.stringify(configuration, null, 2) + "\n";
+        const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+        const link = element("a");
+        link.href = url;
+        link.download = "cpu-scheduling-workload.json";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        byId("request-errors").hidden = true;
+    } catch (error) {
+        showErrors([`Export failed. ${error.message}`]);
     }
 });
 
@@ -468,7 +590,9 @@ byId("add-process").addEventListener("click", () => {
     const ids = new Set(Array.from(processes.querySelectorAll('[data-field="id"]'), (input) => input.value.trim()));
     let number = processes.children.length + 1;
     while (ids.has(`P${number}`)) number++;
-    addProcess({ id: `P${number}`, arrival: 0, burst: 1, priority: 0, queue: 0 }, true);
+    const row = addProcess({ id: `P${number}`, arrival: 0, burst: 1, priority: 0, queue: 0 });
+    updateRowLabels();
+    row.querySelector("input").focus();
     markWorkloadEdited();
 });
 byId("load-example").addEventListener("click", () => {
@@ -482,10 +606,7 @@ for (const button of experimentButtons) {
         compareQuanta.checked = false;
         contextSwitchInput.value = 0;
         loadWorkload(activeExperiment.workload, activeExperiment.quantum);
-        for (const input of form.querySelectorAll('input[name="policy"]')) {
-            input.checked = activeExperiment.policies.includes(input.value);
-        }
-        updateQuantumFields();
+        selectPolicies(activeExperiment.policies);
         byId("simulator").scrollIntoView();
         form.requestSubmit();
     });

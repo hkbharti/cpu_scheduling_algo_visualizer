@@ -21,6 +21,12 @@ With **Round Robin** selected, enable **Compare Round Robin quanta 1, 2, and 4**
 
 Check [application health](http://localhost:8081/actuator/health). The response should report `UP`. Set the `PORT` environment variable to override port 8081.
 
+## Save and share a workload
+
+Use **Export JSON** to download the current form as `cpu-scheduling-workload.json`. The file uses the same request shape as the [simulation API](#compare-policies-via-the-api), including processes, selected policies, any active quanta, and the shared context-switch cost. The Round Robin comparison is saved as three policy configurations with quanta 1, 2, and 4.
+
+Use **Import JSON** to restore a file, then select **Compare schedules** when ready. The editor supports a single Round Robin quantum or the full 1, 2, and 4 comparison, and one configuration per other policy. An invalid import leaves the current workload and settings in place.
+
 ## Scheduling engine
 
 The engine simulates one CPU with one CPU burst per process. The shared context-switch cost defaults to zero and is charged when the CPU passes directly from one process to another. The first dispatch, dispatches after an idle gap, and consecutive slices of the same process incur no cost. Arrivals during a switch enter the queue before the scheduler selects the next process.

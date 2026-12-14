@@ -77,6 +77,11 @@
                         <h2 id="workload-heading">Workload</h2>
                         <button id="load-example" type="button" class="quiet">Load example</button>
                     </div>
+                    <div class="workload-file-controls">
+                        <button id="import-workload" type="button" class="quiet">Import JSON</button>
+                        <button id="export-workload" type="button" class="quiet">Export JSON</button>
+                        <input id="workload-file" type="file" accept=".json,application/json" aria-label="Workload JSON file" hidden>
+                    </div>
                     <form id="workload-form">
                         <fieldset id="workload-fields">
                             <legend class="sr-only">Processes and scheduling settings</legend>
@@ -180,7 +185,7 @@
             <ol class="usage-grid">
                 <li>
                     <h3>Set up a workload</h3>
-                    <p>Load the example or enter your own processes. Give each one a unique ID, an arrival tick, and a CPU burst length. Arrival starts at zero or later. A burst is at least one tick.</p>
+                    <p>Load the example, import a saved JSON file, or enter your own processes. Give each one a unique ID, an arrival tick of zero or later, and a burst of at least one tick. Use <strong>Export JSON</strong> to save your current workload and settings.</p>
                 </li>
                 <li>
                     <h3>Choose policies and compare</h3>
