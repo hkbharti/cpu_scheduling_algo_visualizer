@@ -20,6 +20,68 @@ const policyNames = {
     MULTILEVEL_QUEUE: "Multilevel Queue",
 };
 const quantumInputs = { ROUND_ROBIN: byId("quantum"), MULTILEVEL_QUEUE: byId("mlq-quantum") };
+const experimentButtons = document.querySelectorAll("[data-experiment]");
+const experiments = {
+    convoy: {
+        title: "FCFS convoy effect",
+        workload: [{ id: "A", arrival: 0, burst: 8 }, { id: "B", arrival: 1, burst: 2 }, { id: "C", arrival: 2, burst: 1 }],
+        policies: ["FCFS", "ROUND_ROBIN"],
+        checkpoints: [
+            {
+                algorithm: "FCFS", type: "ARRIVED", processId: "C", time: 2,
+                note: "At tick 2 under FCFS, A is still running. B and C are both ready, but FCFS lets A finish its full burst.",
+            },
+            {
+                algorithm: "FCFS", type: "DISPATCHED", processId: "B", time: 8,
+                note: "B finally starts at tick 8. It arrived at tick 1, so its response time is 7 ticks even though its own burst is only 2 ticks.",
+            },
+            {
+                algorithm: "ROUND_ROBIN", type: "DISPATCHED", processId: "B", time: 2,
+                note: "With a quantum of 2, Round Robin starts B at tick 2. Compare B’s 1-tick response here with its 7-tick response under FCFS.",
+            },
+        ],
+    },
+    shorter: {
+        title: "SRTF preemption",
+        workload: [{ id: "A", arrival: 0, burst: 8 }, { id: "B", arrival: 2, burst: 2 }, { id: "C", arrival: 3, burst: 2 }],
+        policies: ["SJF", "SRTF"],
+        checkpoints: [
+            {
+                algorithm: "SJF", type: "ARRIVED", processId: "B", time: 2,
+                note: "B arrives with a 2-tick burst. SJF is nonpreemptive, so A keeps the CPU even though it has 6 ticks left.",
+            },
+            {
+                algorithm: "SRTF", type: "PREEMPTED", processId: "A", time: 2,
+                note: "SRTF interrupts A at the same tick because B needs 2 ticks and A still needs 6. Step forward one replay event to see B take the CPU.",
+            },
+            {
+                algorithm: "SRTF", type: "DISPATCHED", processId: "A", time: 6,
+                note: "After B and C finish, A resumes at tick 6. It still needs 6 ticks because it already ran for 2 before the interruption.",
+            },
+        ],
+    },
+    queues: {
+        title: "Multilevel Queue interruption",
+        workload: [{ id: "A", arrival: 0, burst: 7, queue: 1 }, { id: "B", arrival: 1, burst: 2, queue: 0 },
+            { id: "C", arrival: 2, burst: 2, queue: 1 }],
+        policies: ["ROUND_ROBIN", "MULTILEVEL_QUEUE"],
+        quantum: 3,
+        checkpoints: [
+            {
+                algorithm: "ROUND_ROBIN", type: "ARRIVED", processId: "B", time: 1,
+                note: "B arrives at tick 1. Round Robin ignores queue assignments, so A keeps running until its quantum expires at tick 3.",
+            },
+            {
+                algorithm: "MULTILEVEL_QUEUE", type: "PREEMPTED", processId: "A", time: 1,
+                note: "Multilevel Queue interrupts A immediately because B belongs to queue 0, which ranks above A’s queue 1. A has used only 1 tick of its 3-tick quantum.",
+            },
+            {
+                algorithm: "MULTILEVEL_QUEUE", type: "QUANTUM_EXPIRED", processId: "A", time: 5,
+                note: "A resumes at tick 3 and uses the 2 ticks left in its quantum. At tick 5 it moves behind C in queue 1. Step forward to see C run.",
+            },
+        ],
+    },
+};
 const colors = ["#a1d8cd", "#bdd5f8", "#f4ce8e", "#d7c4ef", "#f3bdb9", "#cbdc9f"];
 const formatAverage = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 let results = [];
@@ -27,6 +89,8 @@ let comparedWorkload = [];
 let cursors = [];
 let duration = 0;
 let step = 0;
+let activeExperiment = null;
+let checkpointIndex = 0;
 
 function element(tag, text = "", className = "") {
     const node = document.createElement(tag);
@@ -38,7 +102,7 @@ function element(tag, text = "", className = "") {
 function addProcess(process, focus = false) {
     const row = byId("process-template").content.firstElementChild.cloneNode(true);
     for (const input of row.querySelectorAll("input")) {
-        input.value = process[input.dataset.field];
+        input.value = process[input.dataset.field] ?? 0;
     }
     row.querySelector(".remove").addEventListener("click", () => {
         const neighbor = row.nextElementSibling ?? row.previousElementSibling;
@@ -65,18 +129,43 @@ function updateRowLabels() {
     byId("add-process").disabled = processes.children.length >= 1000;
 }
 
-function loadExample() {
+function loadWorkload(workload, quantum = 2) {
     processes.replaceChildren();
-    example.forEach((process) => addProcess(process));
-    byId("quantum").value = 2;
-    byId("mlq-quantum").value = 2;
+    workload.forEach((process) => addProcess(process));
+    for (const input of Object.values(quantumInputs)) input.value = quantum;
 }
 
 function markWorkloadEdited() {
+    activeExperiment = null;
+    byId("experiment-walkthrough").hidden = true;
     byId("request-errors").hidden = true;
     byId("request-status").textContent = results.length
         ? "Workload edited. Compare again to update the results."
         : "";
+}
+
+function showCheckpoint(index) {
+    const checkpoint = activeExperiment.checkpoints[index];
+    const policyIndex = results.findIndex(({ policy }) => policy.algorithm === checkpoint.algorithm);
+    const eventIndex = results[policyIndex]?.trace.findIndex((event) =>
+        event.type === checkpoint.type && event.processId === checkpoint.processId && event.time === checkpoint.time,
+    );
+    if (eventIndex == null || eventIndex < 0) {
+        showErrors(["A guided checkpoint is unavailable. You can still explore the comparison with the replay controls."]);
+        byId("experiment-walkthrough").hidden = true;
+        return;
+    }
+    checkpointIndex = index;
+    const count = activeExperiment.checkpoints.length;
+    byId("experiment-title").textContent = activeExperiment.title;
+    byId("checkpoint-count").textContent = `Checkpoint ${index + 1} of ${count}`;
+    byId("checkpoint-note").textContent = checkpoint.note;
+    byId("previous-checkpoint").disabled = index === 0;
+    byId("next-checkpoint").disabled = index === count - 1;
+    byId("experiment-walkthrough").hidden = false;
+    policyPicker.value = policyIndex;
+    step = eventIndex + 1;
+    renderReplay();
 }
 
 function policyName(policy) {
@@ -307,6 +396,7 @@ form.addEventListener("submit", async (event) => {
     byId("request-status").textContent = "Comparing schedules…";
     fields.disabled = true;
     byId("load-example").disabled = true;
+    experimentButtons.forEach((button) => { button.disabled = true; });
     try {
         const response = await fetch("/api/v1/simulations", {
             method: "POST",
@@ -319,6 +409,11 @@ form.addEventListener("submit", async (event) => {
             results = body.results;
             renderComparison(workload);
             byId("request-status").textContent = "Comparison ready.";
+            if (activeExperiment) {
+                showCheckpoint(0);
+                const walkthrough = byId("experiment-walkthrough");
+                if (!walkthrough.hidden) walkthrough.focus();
+            }
         } else {
             const errors = body.errors?.map(({ field, message }) => `${field}: ${message}`);
             showErrors(errors ?? ["The comparison failed. Try again."]);
@@ -330,6 +425,7 @@ form.addEventListener("submit", async (event) => {
     } finally {
         fields.disabled = false;
         byId("load-example").disabled = false;
+        experimentButtons.forEach((button) => { button.disabled = false; });
     }
 });
 
@@ -343,9 +439,25 @@ byId("add-process").addEventListener("click", () => {
     markWorkloadEdited();
 });
 byId("load-example").addEventListener("click", () => {
-    loadExample();
+    loadWorkload(example);
     markWorkloadEdited();
 });
+for (const button of experimentButtons) {
+    button.addEventListener("click", () => {
+        markWorkloadEdited();
+        activeExperiment = experiments[button.dataset.experiment];
+        loadWorkload(activeExperiment.workload, activeExperiment.quantum);
+        for (const input of form.querySelectorAll('input[name="policy"]')) {
+            input.checked = activeExperiment.policies.includes(input.value);
+        }
+        updateQuantumFields();
+        byId("simulator").scrollIntoView();
+        form.requestSubmit();
+    });
+}
+byId("previous-checkpoint").addEventListener("click", () => showCheckpoint(checkpointIndex - 1));
+byId("show-checkpoint").addEventListener("click", () => showCheckpoint(checkpointIndex));
+byId("next-checkpoint").addEventListener("click", () => showCheckpoint(checkpointIndex + 1));
 policyPicker.addEventListener("change", () => {
     step = 0;
     renderReplay();
@@ -363,5 +475,5 @@ byId("next-event").addEventListener("click", () => {
     renderReplay();
 });
 
-loadExample();
+loadWorkload(example);
 form.requestSubmit();

@@ -136,6 +136,26 @@ tbody th { text-align: left; overflow-wrap: anywhere; }
 
 .replay { margin-top: 1.15rem; }
 .policy-picker { display: flex; align-items: center; gap: .5rem; font-size: .85rem; }
+#trace-replay, #experiments { scroll-margin-top: 1rem; }
+.experiment-section { margin-bottom: 1.8rem; }
+.experiment-intro { margin-bottom: .85rem; color: var(--muted); font-size: .9rem; }
+.experiment-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; }
+.experiment-card {
+    display: flex; flex-direction: column; align-items: flex-start; gap: .5rem;
+    padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface);
+}
+.experiment-card p { flex: 1; color: var(--muted); font-size: .88rem; }
+.experiment-card button, .checkpoint-controls button { font-size: .82rem; }
+.experiment-card button { color: var(--accent-dark); border-color: var(--line); }
+.experiment-walkthrough {
+    margin-bottom: .85rem; padding: .85rem; border: 1px solid #d0cff0;
+    border-left: 3px solid var(--accent); border-radius: .5rem; background: #faf9ff;
+}
+.experiment-walkthrough:focus-visible { outline: 3px solid #716de9; outline-offset: 2px; }
+.walkthrough-heading, .checkpoint-controls { display: flex; align-items: baseline; flex-wrap: wrap; gap: .45rem .8rem; }
+.walkthrough-heading { justify-content: space-between; }
+#checkpoint-count { color: var(--muted); font-size: .8rem; }
+#checkpoint-note { margin-block: .3rem .65rem; font-size: .9rem; }
 .event { padding: .75rem .85rem; background: var(--soft); border-radius: .5rem; overflow-wrap: anywhere; }
 .event-meta { display: flex; justify-content: space-between; gap: .5rem; color: var(--accent); font-size: .78rem; font-weight: 750; }
 .event p { margin-top: .25rem; }
@@ -178,7 +198,7 @@ tbody th { text-align: left; overflow-wrap: anywhere; }
 }
 @media (max-width: 690px) {
     .shell { width: calc(100% - 1.25rem); }
-    .hero, .policy-grid, .replay-state, .usage-grid, .algorithm-grid { grid-template-columns: minmax(0, 1fr); }
+    .hero, .policy-grid, .replay-state, .usage-grid, .algorithm-grid, .experiment-grid { grid-template-columns: minmax(0, 1fr); }
     .hero { gap: 1rem; margin-top: .8rem; }
     .topbar nav { gap: .25rem .85rem; }
     .panel { padding: .8rem; }

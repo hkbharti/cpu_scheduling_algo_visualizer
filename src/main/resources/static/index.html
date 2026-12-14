@@ -18,6 +18,7 @@
             </a>
             <nav aria-label="Main navigation">
                 <a href="#simulator">Simulator</a>
+                <a href="#experiments">Experiments</a>
                 <a href="#how-to-use">How to use</a>
                 <a href="#algorithm-guide">Algorithm guide</a>
             </nav>
@@ -40,6 +41,28 @@
                     <div><dt>Response</dt><dd>Time from arrival to the first CPU dispatch.</dd></div>
                     <div><dt>Turnaround</dt><dd>Time from arrival to completion.</dd></div>
                 </dl>
+            </div>
+        </section>
+
+        <section id="experiments" class="experiment-section" aria-labelledby="experiments-heading">
+            <div class="section-intro"><h2 id="experiments-heading">Guided experiments</h2></div>
+            <p class="experiment-intro">Load a preset comparison and jump to the replay events that explain the result.</p>
+            <div class="experiment-grid">
+                <article class="experiment-card">
+                    <h3>FCFS convoy effect</h3>
+                    <p>See what happens when two short jobs arrive behind a long one.</p>
+                    <button type="button" data-experiment="convoy">Run convoy experiment <span aria-hidden="true">→</span></button>
+                </article>
+                <article class="experiment-card">
+                    <h3>SRTF preemption</h3>
+                    <p>Watch a short arrival interrupt a running job and see when that job resumes.</p>
+                    <button type="button" data-experiment="shorter">Run SRTF experiment <span aria-hidden="true">→</span></button>
+                </article>
+                <article class="experiment-card">
+                    <h3>Multilevel Queue interruption</h3>
+                    <p>See how a higher-priority queue interrupts a lower one and what happens to its unused quantum.</p>
+                    <button type="button" data-experiment="queues">Run queue experiment <span aria-hidden="true">→</span></button>
+                </article>
             </div>
         </section>
 
@@ -104,11 +127,23 @@
                             <div id="charts" class="policy-grid"></div>
                             <ul id="legend" class="legend" aria-label="Gantt chart legend"></ul>
                         </section>
-                        <section class="panel replay" aria-labelledby="replay-heading">
+                        <section class="panel replay" id="trace-replay" aria-labelledby="replay-heading">
                             <div class="section-heading replay-heading">
                                 <h2 id="replay-heading">Trace replay</h2>
                                 <label class="policy-picker">Policy <select id="replay-policy"></select></label>
                             </div>
+                            <section id="experiment-walkthrough" class="experiment-walkthrough" aria-labelledby="experiment-title" tabindex="-1" hidden>
+                                <div class="walkthrough-heading">
+                                    <h3 id="experiment-title"></h3>
+                                    <span id="checkpoint-count"></span>
+                                </div>
+                                <p id="checkpoint-note" aria-live="polite"></p>
+                                <div class="checkpoint-controls">
+                                    <button id="previous-checkpoint" type="button">Previous checkpoint</button>
+                                    <button id="show-checkpoint" type="button">Show checkpoint in replay</button>
+                                    <button id="next-checkpoint" type="button" class="primary">Next checkpoint</button>
+                                </div>
+                            </section>
                             <div class="event" aria-live="polite">
                                 <div class="event-meta"><span id="step-count"></span><span id="event-time"></span></div>
                                 <p id="event-description"></p>

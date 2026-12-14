@@ -15,6 +15,8 @@ Open the [visualizer](http://localhost:8081/) to compare the example workload. E
 
 Use **How to use** for a walkthrough of the inputs and results, and **Algorithm guide** for dispatch rules, use cases, trade-offs, and worked examples for all six policies. Each result card links directly to its policy in the guide.
 
+**Guided experiments** loads and runs one of three preset comparisons. Try the FCFS convoy effect, SRTF preemption, or Multilevel Queue interruption, then use the checkpoint controls to jump between the events that explain each result. The usual replay controls still let you step through individual events.
+
 Check [application health](http://localhost:8081/actuator/health). The response should report `UP`. Set the `PORT` environment variable to override port 8081.
 
 ## Scheduling engine
