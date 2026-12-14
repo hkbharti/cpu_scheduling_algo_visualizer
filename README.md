@@ -1,1 +1,30 @@
-# cpu-scheduling
+# CPU Scheduling Visualizer v2
+
+A standalone Java 21 and Spring Boot project for comparing CPU scheduling policies and replaying their decisions.
+
+## Run locally
+
+With JDK 21 and Maven installed, run these commands from this directory.
+
+```sh
+mvn verify
+mvn spring-boot:run
+```
+
+Check [application health](http://localhost:8081/actuator/health). The response should report `UP`. Set the `PORT` environment variable to override port 8081.
+
+## Scheduling engine
+
+The first engine version simulates one CPU with one CPU burst per process and zero context-switch cost. FCFS dispatches in arrival order and runs each process to completion. Round Robin uses a FIFO ready queue and a positive quantum. Input order breaks arrival ties. Arrivals at a slice boundary enter the ready queue before a process whose quantum expires. A process that finishes exactly at the quantum boundary completes normally.
+
+Each result includes timeline intervals (`[start, end)`), completion, turnaround, waiting, and response times per process, and an ordered event trace. For replay, start with an empty ready queue. `ARRIVED` adds a process to the tail, `DISPATCHED` moves the head to the CPU, `QUANTUM_EXPIRED` returns the running process to the tail, and `COMPLETED` clears the running process. Use sequence numbers to step through events that share a timestamp. Idle periods are explicit timeline intervals with a null process ID.
+
+For example, with A arriving at 0 for 4 ticks, B arriving at 1 for 1 tick, and C arriving at 2 for 2 ticks, FCFS runs A from 0–4, B from 4–5, then C from 5–7. Round Robin with quantum 2 runs A from 0–2, B from 2–3, C from 3–5, then A from 5–7.
+
+## Build sequence
+
+1. Bootstrap the Spring Boot application and verify its health endpoint.
+2. Define scheduling rules and expected results for small workloads. Implement FCFS and Round Robin in plain Java with JUnit tests.
+3. Return timelines, metrics, and ordered events for multiple policies through one API request.
+4. Build the comparison view and trace replay, then add SJF, SRTF, Priority, and Multilevel Queue.
+5. Containerize the application and use Jenkins to verify, package, and deploy releases.
