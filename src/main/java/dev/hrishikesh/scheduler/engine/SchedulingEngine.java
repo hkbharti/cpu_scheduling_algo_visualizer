@@ -1,25 +1,37 @@
 package dev.hrishikesh.scheduler.engine;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.PriorityQueue;
 import java.util.Set;
 
 public final class SchedulingEngine {
+    public enum Algorithm {
+        FCFS, ROUND_ROBIN, SJF, SRTF, PRIORITY, MULTILEVEL_QUEUE;
+
+        public boolean usesQuantum() {
+            return this == ROUND_ROBIN || this == MULTILEVEL_QUEUE;
+        }
+
+        public boolean preemptsOnArrival() {
+            return this == SRTF || this == MULTILEVEL_QUEUE;
+        }
+    }
+
     public Result fcfs(List<Job> workload) {
-        return simulate(workload, Integer.MAX_VALUE);
+        return simulate(workload, Algorithm.FCFS, Integer.MAX_VALUE);
     }
 
     public Result roundRobin(List<Job> workload, int quantum) {
-        if (quantum <= 0) {
-            throw new IllegalArgumentException("Round Robin quantum must be positive");
-        }
-        return simulate(workload, quantum);
+        return simulate(workload, Algorithm.ROUND_ROBIN, quantum);
     }
 
-    private Result simulate(List<Job> workload, int sliceLimit) {
+    public Result simulate(List<Job> workload, Algorithm algorithm, int quantum) {
+        if (quantum <= 0) {
+            throw new IllegalArgumentException("Quantum must be positive");
+        }
         List<Job> jobs = List.copyOf(workload);
         Set<String> ids = new HashSet<>();
         for (Job job : jobs) {
@@ -32,12 +44,20 @@ public final class SchedulingEngine {
                 .sorted(Comparator.comparingInt(Job::arrival))
                 .map(PendingJob::new)
                 .toList();
-        var ready = new ArrayDeque<PendingJob>();
+        Comparator<PendingJob> rank = switch (algorithm) {
+            case SJF, SRTF -> Comparator.comparingInt(pending -> pending.remaining);
+            case PRIORITY -> Comparator.comparingInt(pending -> pending.job.priority());
+            case MULTILEVEL_QUEUE -> Comparator.comparingInt(pending -> pending.job.queue());
+            case FCFS, ROUND_ROBIN -> (first, second) -> 0;
+        };
+        var ready = new PriorityQueue<>(rank.thenComparingLong(pending -> pending.readyOrder));
         var timeline = new ArrayList<Slice>();
         var trace = new ArrayList<Event>();
         var metrics = new ArrayList<Metrics>();
         int nextArrival = 0;
+        long nextReadyOrder = 0;
         long clock = 0;
+        int sliceLimit = algorithm.usesQuantum() ? quantum : Integer.MAX_VALUE;
 
         while (nextArrival < arrivals.size() || !ready.isEmpty()) {
             if (ready.isEmpty() && arrivals.get(nextArrival).job.arrival() > clock) {
@@ -47,25 +67,29 @@ public final class SchedulingEngine {
             }
             while (nextArrival < arrivals.size() && arrivals.get(nextArrival).job.arrival() <= clock) {
                 PendingJob arriving = arrivals.get(nextArrival++);
-                ready.addLast(arriving);
+                arriving.readyOrder = nextReadyOrder++;
+                ready.add(arriving);
                 record(trace, arriving.job.arrival(), EventType.ARRIVED, arriving.job.id());
             }
 
-            PendingJob running = ready.removeFirst();
+            PendingJob running = ready.remove();
             String id = running.job.id();
             if (running.firstDispatch == -1) {
                 running.firstDispatch = clock;
             }
             record(trace, clock, EventType.DISPATCHED, id);
-            int duration = Math.min(running.remaining, sliceLimit);
-            long end = clock + duration;
+            long sliceEnd = clock + Math.min(running.remaining, sliceLimit - running.quantumUsed);
+            long end = preemptionTime(algorithm, arrivals, nextArrival, running, clock, sliceEnd);
             timeline.add(new Slice(id, clock, end));
-            running.remaining -= duration;
+            int elapsed = (int) (end - clock);
+            running.remaining -= elapsed;
+            running.quantumUsed += elapsed;
 
             // Arrivals at the slice boundary join the queue before a preempted job.
             while (nextArrival < arrivals.size() && arrivals.get(nextArrival).job.arrival() <= end) {
                 PendingJob arriving = arrivals.get(nextArrival++);
-                ready.addLast(arriving);
+                arriving.readyOrder = nextReadyOrder++;
+                ready.add(arriving);
                 record(trace, arriving.job.arrival(), EventType.ARRIVED, arriving.job.id());
             }
             clock = end;
@@ -74,22 +98,55 @@ public final class SchedulingEngine {
                 long turnaround = clock - running.job.arrival();
                 metrics.add(new Metrics(id, clock, turnaround, turnaround - running.job.burst(),
                         running.firstDispatch - running.job.arrival()));
-            } else {
+            } else if (running.quantumUsed == sliceLimit) {
                 record(trace, clock, EventType.QUANTUM_EXPIRED, id);
-                ready.addLast(running);
+                running.quantumUsed = 0;
+                running.readyOrder = nextReadyOrder++;
+                ready.add(running);
+            } else {
+                record(trace, clock, EventType.PREEMPTED, id);
+                ready.add(running);
             }
         }
         return new Result(timeline, trace, metrics);
+    }
+
+    private static long preemptionTime(Algorithm algorithm, List<PendingJob> arrivals, int nextArrival,
+                                       PendingJob running, long start, long end) {
+        if (!algorithm.preemptsOnArrival()) {
+            return end;
+        }
+        for (int i = nextArrival; i < arrivals.size(); i++) {
+            Job arriving = arrivals.get(i).job;
+            long time = arriving.arrival();
+            if (time >= end) {
+                break;
+            }
+            boolean outranksRunning = algorithm == Algorithm.SRTF
+                    ? arriving.burst() < running.remaining - (time - start)
+                    : arriving.queue() < running.job.queue();
+            if (outranksRunning) {
+                return time;
+            }
+        }
+        return end;
     }
 
     private static void record(List<Event> trace, long time, EventType type, String id) {
         trace.add(new Event(trace.size(), time, type, id));
     }
 
-    public record Job(String id, int arrival, int burst) {
+    public record Job(String id, int arrival, int burst, int priority, int queue) {
+        public Job(String id, int arrival, int burst) {
+            this(id, arrival, burst, 0, 0);
+        }
+
         public Job {
             if (id == null || id.isBlank() || arrival < 0 || burst <= 0) {
                 throw new IllegalArgumentException("A process needs an ID, nonnegative arrival, and positive burst");
+            }
+            if (priority < 0 || queue < 0) {
+                throw new IllegalArgumentException("Priority and queue must be nonnegative");
             }
         }
     }
@@ -97,7 +154,7 @@ public final class SchedulingEngine {
     public record Slice(String processId, long start, long end) {}
 
     public enum EventType {
-        ARRIVED, DISPATCHED, QUANTUM_EXPIRED, COMPLETED
+        ARRIVED, DISPATCHED, QUANTUM_EXPIRED, PREEMPTED, COMPLETED
     }
 
     public record Event(int sequence, long time, EventType type, String processId) {}
@@ -115,6 +172,8 @@ public final class SchedulingEngine {
     private static final class PendingJob {
         private final Job job;
         private int remaining;
+        private int quantumUsed;
+        private long readyOrder;
         private long firstDispatch = -1;
 
         private PendingJob(Job job) {

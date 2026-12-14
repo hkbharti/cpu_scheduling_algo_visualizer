@@ -49,7 +49,7 @@ class SimulationControllerTest {
         var response = post("""
                 {
                   "workload": [{"id":"A","arrival":0,"burst":4},{"id":"A","burst":0}],
-                  "policies": [{"algorithm":"ROUND_ROBIN","quantum":0},{"algorithm":"SRTF"}]
+                  "policies": [{"algorithm":"ROUND_ROBIN","quantum":0},{"algorithm":"UNKNOWN"}]
                 }
                 """);
 
@@ -57,6 +57,46 @@ class SimulationControllerTest {
         assertThat(JsonPath.parse(response.body()).<List<String>>read("$.errors[*].field"))
                 .containsExactly("workload[1].id", "workload[1].arrival", "workload[1].burst",
                         "policies[0].quantum", "policies[1].algorithm");
+    }
+
+    @Test
+    void comparesTheFourNewPoliciesAndReturnsPreemptionEvents() throws Exception {
+        var response = post("""
+                {
+                  "workload":[{"id":"A","arrival":0,"burst":5,"priority":2,"queue":1},
+                              {"id":"B","arrival":1,"burst":3,"priority":1,"queue":1},
+                              {"id":"C","arrival":2,"burst":1,"priority":0,"queue":0}],
+                  "policies":[{"algorithm":"SJF"},{"algorithm":"SRTF"},{"algorithm":"PRIORITY"},
+                              {"algorithm":"MULTILEVEL_QUEUE","quantum":3}]
+                }
+                """);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        var json = JsonPath.parse(response.body());
+        assertThat(json.<List<String>>read("$.results[*].policy.algorithm"))
+                .containsExactly("SJF", "SRTF", "PRIORITY", "MULTILEVEL_QUEUE");
+        assertThat(json.<String>read("$.results[0].timeline[1].processId")).isEqualTo("C");
+        assertThat(json.<Integer>read("$.results[1].timeline[0].end")).isEqualTo(1);
+        assertThat(json.<Integer>read("$.results[2].timeline[0].end")).isEqualTo(5);
+        assertThat(json.<String>read("$.results[2].timeline[1].processId")).isEqualTo("C");
+        assertThat(json.<Integer>read("$.results[3].timeline[0].end")).isEqualTo(2);
+        assertThat(json.<List<String>>read("$.results[1].trace[*].type")).contains("PREEMPTED");
+        assertThat(json.<List<String>>read("$.results[3].trace[*].type")).contains("PREEMPTED");
+    }
+
+    @Test
+    void validatesRanksAndPolicySpecificQuantum() throws Exception {
+        var response = post("""
+                {
+                  "workload":[{"id":"A","arrival":0,"burst":5,"priority":-1,"queue":-1}],
+                  "policies":[{"algorithm":"PRIORITY","quantum":2},{"algorithm":"MULTILEVEL_QUEUE"}]
+                }
+                """);
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(JsonPath.parse(response.body()).<List<String>>read("$.errors[*].field"))
+                .containsExactly("workload[0].priority", "workload[0].queue", "policies[0].quantum",
+                        "policies[1].quantum");
     }
 
     @Test

@@ -1,6 +1,7 @@
 package dev.hrishikesh.scheduler.engine;
 
 import static dev.hrishikesh.scheduler.engine.SchedulingEngine.EventType.*;
+import static dev.hrishikesh.scheduler.engine.SchedulingEngine.Algorithm.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
@@ -46,6 +47,56 @@ class SchedulingEngineTest {
                 new Event(8, 5, COMPLETED, "C"), new Event(9, 5, DISPATCHED, "A"),
                 new Event(10, 7, COMPLETED, "A")), result.trace());
         assertEquals(result, engine.roundRobin(workload, 2));
+    }
+
+    @Test
+    void sjfRunsToCompletionAndUsesInputOrderForEqualBurstsAndArrivals() {
+        var result = engine.simulate(List.of(new Job("A", 0, 5), new Job("B", 1, 3),
+                new Job("C", 2, 1), new Job("D", 2, 1)), SJF, 1);
+
+        assertEquals(List.of(new Slice("A", 0, 5), new Slice("C", 5, 6),
+                new Slice("D", 6, 7), new Slice("B", 7, 10)), result.timeline());
+        assertEquals(new Metrics("C", 6, 4, 3, 3), result.metrics().get(1));
+    }
+
+    @Test
+    void srtfPreemptsOnlyForStrictlyShorterRemainingTime() {
+        var workload = List.of(new Job("A", 0, 8), new Job("B", 2, 6),
+                new Job("C", 3, 2), new Job("D", 3, 2));
+        var result = engine.simulate(workload, SRTF, 1);
+
+        assertEquals(List.of(new Slice("A", 0, 3), new Slice("C", 3, 5), new Slice("D", 5, 7),
+                new Slice("A", 7, 12), new Slice("B", 12, 18)), result.timeline());
+        assertEquals(List.of(new Event(3, 3, ARRIVED, "C"), new Event(4, 3, ARRIVED, "D"),
+                new Event(5, 3, PREEMPTED, "A"), new Event(6, 3, DISPATCHED, "C")),
+                result.trace().subList(3, 7));
+        assertEquals(new Metrics("A", 12, 12, 4, 0), result.metrics().get(2));
+        assertEquals(result, engine.simulate(workload, SRTF, 1));
+    }
+
+    @Test
+    void priorityRunsToCompletionThenSelectsLowestNumberWithFifoTies() {
+        var result = engine.simulate(List.of(new Job("A", 0, 5, 3, 0), new Job("B", 1, 1, 2, 0),
+                new Job("C", 2, 2, 0, 1), new Job("D", 2, 1, 0, 0)), PRIORITY, 1);
+
+        assertEquals(List.of(new Slice("A", 0, 5), new Slice("C", 5, 7),
+                new Slice("D", 7, 8), new Slice("B", 8, 9)), result.timeline());
+        assertEquals(new Metrics("D", 8, 6, 5, 5), result.metrics().get(2));
+    }
+
+    @Test
+    void multilevelQueueResumesInterruptedQuantumThenRotatesWithinTheQueue() {
+        var workload = List.of(new Job("A", 0, 7, 0, 1), new Job("B", 1, 2, 2, 0),
+                new Job("C", 2, 2, 0, 1), new Job("D", 3, 1, 4, 0));
+        var result = engine.simulate(workload, MULTILEVEL_QUEUE, 3);
+
+        assertEquals(List.of(new Slice("A", 0, 1), new Slice("B", 1, 3), new Slice("D", 3, 4),
+                new Slice("A", 4, 6), new Slice("C", 6, 8), new Slice("A", 8, 11), new Slice("A", 11, 12)),
+                result.timeline());
+        assertEquals(List.of(new Event(3, 1, PREEMPTED, "A"), new Event(4, 1, DISPATCHED, "B")),
+                result.trace().subList(3, 5));
+        assertEquals(new Metrics("A", 12, 12, 5, 0), result.metrics().getLast());
+        assertEquals(result, engine.simulate(workload, MULTILEVEL_QUEUE, 3));
     }
 
     @Test

@@ -6,14 +6,24 @@ const fields = byId("workload-fields");
 const processes = byId("processes");
 const policyPicker = byId("replay-policy");
 const example = [
-    { id: "P1", arrival: 0, burst: 8 },
-    { id: "P2", arrival: 1, burst: 3 },
-    { id: "P3", arrival: 2, burst: 1 },
-    { id: "P4", arrival: 3, burst: 2 },
+    { id: "P1", arrival: 0, burst: 8, priority: 2, queue: 1 },
+    { id: "P2", arrival: 1, burst: 3, priority: 1, queue: 0 },
+    { id: "P3", arrival: 2, burst: 1, priority: 2, queue: 0 },
+    { id: "P4", arrival: 3, burst: 2, priority: 0, queue: 1 },
 ];
+const policyNames = {
+    FCFS: "FCFS",
+    ROUND_ROBIN: "Round Robin",
+    SJF: "SJF",
+    SRTF: "SRTF",
+    PRIORITY: "Priority",
+    MULTILEVEL_QUEUE: "Multilevel Queue",
+};
+const quantumInputs = { ROUND_ROBIN: byId("quantum"), MULTILEVEL_QUEUE: byId("mlq-quantum") };
 const colors = ["#a1d8cd", "#bdd5f8", "#f4ce8e", "#d7c4ef", "#f3bdb9", "#cbdc9f"];
 const formatAverage = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 let results = [];
+let comparedWorkload = [];
 let cursors = [];
 let duration = 0;
 let step = 0;
@@ -43,7 +53,7 @@ function addProcess(process, focus = false) {
 }
 
 function updateRowLabels() {
-    const labels = { id: "ID", arrival: "arrival time", burst: "burst time" };
+    const labels = { id: "ID", arrival: "arrival time", burst: "burst time", priority: "priority", queue: "queue" };
     Array.from(processes.children).forEach((row, index) => {
         for (const input of row.querySelectorAll("input")) {
             input.setAttribute("aria-label", `Process ${index + 1} ${labels[input.dataset.field]}`);
@@ -59,6 +69,7 @@ function loadExample() {
     processes.replaceChildren();
     example.forEach((process) => addProcess(process));
     byId("quantum").value = 2;
+    byId("mlq-quantum").value = 2;
 }
 
 function markWorkloadEdited() {
@@ -69,7 +80,7 @@ function markWorkloadEdited() {
 }
 
 function policyName(policy) {
-    return policy.algorithm === "FCFS" ? "FCFS" : "Round Robin";
+    return policyNames[policy.algorithm];
 }
 
 function makeTable(headers, rows) {
@@ -105,7 +116,7 @@ function tableDetails(label, buildTable) {
 function makePolicyCard(result, processColors) {
     const title = element("div", "", "policy-title");
     title.append(element("h3", policyName(result.policy)));
-    if (result.policy.algorithm === "ROUND_ROBIN") {
+    if (result.policy.quantum != null) {
         title.append(element("span", `Quantum ${result.policy.quantum}`, "muted"));
     }
 
@@ -150,6 +161,7 @@ function makePolicyCard(result, processColors) {
 }
 
 function renderComparison(workload) {
+    comparedWorkload = workload;
     const processColors = new Map(workload.map(({ id }, index) => [id, colors[index % colors.length]]));
     duration = Math.max(...results.map(({ timeline }) => timeline.at(-1).end));
     cursors = [];
@@ -181,28 +193,42 @@ function legendEntry(label, color) {
 
 function renderReplay() {
     const policyIndex = Number(policyPicker.value);
-    const { trace } = results[policyIndex];
-    // A Set preserves ready-queue order and makes dispatch removal efficient.
-    const ready = new Set();
+    const { trace, policy } = results[policyIndex];
+    const jobs = new Map(comparedWorkload.map((job) => [job.id, { ...job, remaining: job.burst }]));
+    const ready = new Map();
     const completed = [];
     let running = null;
+    let dispatchedAt = 0;
     let description = "Before the first event. Step forward to see how the scheduler handles arrivals.";
     for (let i = 0; i < step; i++) {
-        const { type, processId } = trace[i];
+        const { type, time, processId } = trace[i];
+        const job = jobs.get(processId);
         switch (type) {
             case "ARRIVED":
-                ready.add(processId);
+                job.readyOrder = i;
+                ready.set(processId, job);
                 description = `${processId} arrived and joined the ready queue.`;
                 break;
             case "DISPATCHED":
                 ready.delete(processId);
                 running = processId;
+                dispatchedAt = time;
                 description = `${processId} started running from the front of the ready queue.`;
                 break;
             case "QUANTUM_EXPIRED":
                 running = null;
-                ready.add(processId);
+                job.remaining -= time - dispatchedAt;
+                job.readyOrder = i;
+                ready.set(processId, job);
                 description = `${processId} used its quantum and moved to the back of the ready queue.`;
+                break;
+            case "PREEMPTED":
+                running = null;
+                job.remaining -= time - dispatchedAt;
+                ready.set(processId, job);
+                description = policy.algorithm === "SRTF"
+                    ? `${processId} yielded to a process with less CPU time remaining.`
+                    : `${processId} yielded to a higher-priority queue and kept its remaining quantum.`;
                 break;
             case "COMPLETED":
                 running = null;
@@ -217,7 +243,11 @@ function renderReplay() {
     byId("event-time").textContent = `Tick ${time}`;
     byId("event-description").textContent = description;
     byId("running").textContent = running ?? "None";
-    byId("ready").textContent = [...ready].join(" → ") || "Empty";
+    const rankField = { SJF: "remaining", SRTF: "remaining", PRIORITY: "priority", MULTILEVEL_QUEUE: "queue" }[policy.algorithm];
+    const readyIds = [...ready.values()]
+        .sort((first, second) => (first[rankField] ?? 0) - (second[rankField] ?? 0) || first.readyOrder - second.readyOrder)
+        .map(({ id }) => id);
+    byId("ready").textContent = readyIds.join(" → ") || "Empty";
     byId("completed").textContent = completed.join(", ") || "None";
     byId("reset-replay").disabled = step === 0;
     byId("previous-event").disabled = step === 0;
@@ -234,6 +264,18 @@ function showErrors(messages) {
     errors.hidden = false;
 }
 
+function selectedPolicies() {
+    return Array.from(form.querySelectorAll('input[name="policy"]:checked'), (input) => input.value);
+}
+
+function updateQuantumFields() {
+    const selected = selectedPolicies();
+    for (const [algorithm, input] of Object.entries(quantumInputs)) {
+        input.disabled = !selected.includes(algorithm);
+        input.parentElement.hidden = input.disabled;
+    }
+}
+
 form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (fields.disabled) return;
@@ -241,8 +283,17 @@ form.addEventListener("submit", async (event) => {
         id: row.querySelector('[data-field="id"]').value.trim(),
         arrival: row.querySelector('[data-field="arrival"]').valueAsNumber,
         burst: row.querySelector('[data-field="burst"]').valueAsNumber,
+        priority: row.querySelector('[data-field="priority"]').valueAsNumber,
+        queue: row.querySelector('[data-field="queue"]').valueAsNumber,
     }));
-    const policies = [{ algorithm: "FCFS" }, { algorithm: "ROUND_ROBIN", quantum: byId("quantum").valueAsNumber }];
+    const policies = selectedPolicies().map((algorithm) => {
+        const input = quantumInputs[algorithm];
+        return input ? { algorithm, quantum: input.valueAsNumber } : { algorithm };
+    });
+    if (policies.length === 0) {
+        showErrors(["Select at least one policy to compare."]);
+        return;
+    }
     byId("request-errors").hidden = true;
     byId("request-status").textContent = "Comparing schedules…";
     fields.disabled = true;
@@ -274,11 +325,12 @@ form.addEventListener("submit", async (event) => {
 });
 
 form.addEventListener("input", markWorkloadEdited);
+form.addEventListener("change", updateQuantumFields);
 byId("add-process").addEventListener("click", () => {
     const ids = new Set(Array.from(processes.querySelectorAll('[data-field="id"]'), (input) => input.value.trim()));
     let number = processes.children.length + 1;
     while (ids.has(`P${number}`)) number++;
-    addProcess({ id: `P${number}`, arrival: 0, burst: 1 }, true);
+    addProcess({ id: `P${number}`, arrival: 0, burst: 1, priority: 0, queue: 0 }, true);
     markWorkloadEdited();
 });
 byId("load-example").addEventListener("click", () => {

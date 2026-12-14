@@ -14,7 +14,7 @@
             <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span>
             <div>
                 <h1>CPU Scheduling Visualizer</h1>
-                <p>Compare FCFS and Round Robin on the same workload.</p>
+                <p>Compare CPU scheduling policies on the same workload.</p>
             </div>
         </div>
     </header>
@@ -28,13 +28,29 @@
                 <fieldset id="workload-fields">
                     <legend class="sr-only">Processes and scheduling settings</legend>
                     <div class="process-grid column-labels" aria-hidden="true">
-                        <span>Process</span><span>Arrival</span><span>Burst</span><span></span>
+                        <span>Process</span><span>Arrival</span><span>Burst</span>
+                        <span>Priority</span><span>Queue</span><span></span>
                     </div>
                     <div id="processes"></div>
                     <button id="add-process" type="button" class="quiet add">+ Add process</button>
-                    <div class="quantum">
+                    <p class="field-hint" id="rank-hint">Lower priority and queue numbers run first.</p>
+                    <fieldset class="policies">
+                        <legend>Policies to compare</legend>
+                        <label><input type="checkbox" name="policy" value="FCFS" checked> FCFS</label>
+                        <label><input type="checkbox" name="policy" value="ROUND_ROBIN" checked> Round Robin</label>
+                        <label><input type="checkbox" name="policy" value="SJF"> SJF</label>
+                        <label><input type="checkbox" name="policy" value="SRTF"> SRTF</label>
+                        <label><input type="checkbox" name="policy" value="PRIORITY"> Priority</label>
+                        <label><input type="checkbox" name="policy" value="MULTILEVEL_QUEUE"> Multilevel Queue</label>
+                    </fieldset>
+                    <div class="quantum" id="rr-quantum-row">
                         <label for="quantum">Round Robin quantum</label>
                         <input id="quantum" type="number" value="2" required min="1" max="2147483647" step="1">
+                        <span>ticks</span>
+                    </div>
+                    <div class="quantum" id="mlq-quantum-row" hidden>
+                        <label for="mlq-quantum">Multilevel Queue quantum</label>
+                        <input id="mlq-quantum" type="number" value="2" required min="1" max="2147483647" step="1" disabled>
                         <span>ticks</span>
                     </div>
                     <button class="primary compare" type="submit">Compare schedules</button>
@@ -83,6 +99,8 @@
             <input data-field="id" type="text" required>
             <input data-field="arrival" type="number" required min="0" max="2147483647" step="1">
             <input data-field="burst" type="number" required min="1" max="2147483647" step="1">
+            <input data-field="priority" type="number" required min="0" max="2147483647" step="1" aria-describedby="rank-hint">
+            <input data-field="queue" type="number" required min="0" max="2147483647" step="1" aria-describedby="rank-hint">
             <button type="button" class="remove">×</button>
         </div>
     </template>

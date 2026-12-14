@@ -1,6 +1,7 @@
 package dev.hrishikesh.scheduler.api;
 
 import dev.hrishikesh.scheduler.engine.SchedulingEngine;
+import dev.hrishikesh.scheduler.engine.SchedulingEngine.Algorithm;
 import dev.hrishikesh.scheduler.engine.SchedulingEngine.Event;
 import dev.hrishikesh.scheduler.engine.SchedulingEngine.Job;
 import dev.hrishikesh.scheduler.engine.SchedulingEngine.Metrics;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 
@@ -43,7 +45,9 @@ public class SimulationController {
         }
 
         List<Job> jobs = request.workload().stream()
-                .map(process -> new Job(process.id(), process.arrival(), process.burst()))
+                .map(process -> new Job(process.id(), process.arrival(), process.burst(),
+                        process.priority() == null ? 0 : process.priority(),
+                        process.queue() == null ? 0 : process.queue()))
                 .toList();
         List<PolicyResult> results = request.policies().stream()
                 .map(policy -> simulate(jobs, policy))
@@ -75,6 +79,12 @@ public class SimulationController {
             if (process.burst() == null || process.burst() <= 0) {
                 errors.add(new FieldError(field + ".burst", "Burst must be a positive integer"));
             }
+            if (process.priority() != null && process.priority() < 0) {
+                errors.add(new FieldError(field + ".priority", "Priority must be a nonnegative integer"));
+            }
+            if (process.queue() != null && process.queue() < 0) {
+                errors.add(new FieldError(field + ".queue", "Queue must be a nonnegative integer"));
+            }
         }
     }
 
@@ -88,32 +98,38 @@ public class SimulationController {
             PolicyInput policy = policies.get(i);
             if (policy == null) {
                 errors.add(new FieldError(field, "Provide a policy configuration"));
-            } else if ("FCFS".equals(policy.algorithm())) {
-                if (policy.quantum() != null) {
-                    errors.add(new FieldError(field + ".quantum", "Omit quantum for FCFS"));
-                }
-            } else if ("ROUND_ROBIN".equals(policy.algorithm())) {
-                if (policy.quantum() == null || policy.quantum() <= 0) {
-                    errors.add(new FieldError(field + ".quantum", "Quantum must be a positive integer"));
-                }
-            } else {
-                errors.add(new FieldError(field + ".algorithm", "Use FCFS or ROUND_ROBIN"));
+                continue;
+            }
+            Algorithm algorithm = Arrays.stream(Algorithm.values())
+                    .filter(candidate -> candidate.name().equals(policy.algorithm()))
+                    .findFirst().orElse(null);
+            if (algorithm == null) {
+                errors.add(new FieldError(field + ".algorithm",
+                        "Use FCFS, ROUND_ROBIN, SJF, SRTF, PRIORITY, or MULTILEVEL_QUEUE"));
+            } else if (algorithm.usesQuantum() && (policy.quantum() == null || policy.quantum() <= 0)) {
+                errors.add(new FieldError(field + ".quantum", "Quantum must be a positive integer"));
+            } else if (!algorithm.usesQuantum() && policy.quantum() != null) {
+                errors.add(new FieldError(field + ".quantum", "Omit quantum for " + algorithm.name()));
             }
         }
     }
 
     private static long countSlices(List<ProcessInput> workload, PolicyInput policy) {
-        if (policy.quantum() == null) {
-            return workload.size();
+        long slices = workload.size();
+        if (policy.quantum() != null) {
+            long quantum = policy.quantum();
+            slices = workload.stream().mapToLong(process -> (process.burst() + quantum - 1) / quantum).sum();
         }
-        long quantum = policy.quantum();
-        return workload.stream().mapToLong(process -> (process.burst() + quantum - 1) / quantum).sum();
+        // Each distinct arrival timestamp after the first can split at most one CPU slice.
+        if (Algorithm.valueOf(policy.algorithm()).preemptsOnArrival()) {
+            slices += workload.stream().map(ProcessInput::arrival).distinct().count() - 1;
+        }
+        return slices;
     }
 
     private PolicyResult simulate(List<Job> jobs, PolicyInput policy) {
-        Result result = policy.quantum() == null
-                ? engine.fcfs(jobs)
-                : engine.roundRobin(jobs, policy.quantum());
+        Result result = engine.simulate(jobs, Algorithm.valueOf(policy.algorithm()),
+                policy.quantum() == null ? Integer.MAX_VALUE : policy.quantum());
         List<Metrics> metrics = result.metrics();
         var averages = new Averages(
                 metrics.stream().mapToLong(Metrics::turnaround).sum() / (double) metrics.size(),
@@ -133,7 +149,7 @@ public class SimulationController {
 
     public record ComparisonRequest(List<ProcessInput> workload, List<PolicyInput> policies) {}
 
-    public record ProcessInput(String id, Integer arrival, Integer burst) {}
+    public record ProcessInput(String id, Integer arrival, Integer burst, Integer priority, Integer queue) {}
 
     public record PolicyInput(String algorithm, Integer quantum) {}
 
