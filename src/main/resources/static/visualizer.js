@@ -137,7 +137,11 @@ function makePolicyCard(result, processColors) {
     const trackWrap = element("div", "", "track-wrap");
     trackWrap.append(track, cursor);
     const axis = element("div", "", "axis");
-    axis.append(element("span", "0"), element("span", String(duration)));
+    axis.append(element("span", "0"));
+    if (duration > 1 && duration % 2 === 0) {
+        axis.append(element("span", String(duration / 2)));
+    }
+    axis.append(element("span", String(duration)));
 
     const averages = element("dl", "", "averages");
     averages.setAttribute("aria-label", "Average times in ticks");
@@ -156,7 +160,9 @@ function makePolicyCard(result, processColors) {
         result.timeline.map((slice) => [slice.processId ?? "Idle", slice.start, slice.end]),
     ));
     const card = element("article", "", "policy-card");
-    card.append(title, trackWrap, axis, averages, metrics, intervals);
+    const guide = element("a", `About ${policyName(result.policy)} ↗`, "policy-guide");
+    guide.href = `#guide-${result.policy.algorithm.toLowerCase()}`;
+    card.append(title, trackWrap, axis, averages, metrics, intervals, guide);
     return card;
 }
 
@@ -240,6 +246,9 @@ function renderReplay() {
     const event = trace[step - 1];
     const time = event?.time ?? 0;
     byId("step-count").textContent = `Step ${step} of ${trace.length}`;
+    const progress = byId("replay-progress");
+    progress.max = trace.length;
+    progress.value = step;
     byId("event-time").textContent = `Tick ${time}`;
     byId("event-description").textContent = description;
     byId("running").textContent = running ?? "None";

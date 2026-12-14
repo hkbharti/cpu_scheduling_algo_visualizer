@@ -13,6 +13,8 @@ mvn spring-boot:run
 
 Open the [visualizer](http://localhost:8081/) to compare the example workload. Edit the processes, select which policies to compare, set the quanta for Round Robin and Multilevel Queue when selected, and choose **Compare schedules**. The Gantt charts use the same time scale. Expand **Per-process metrics** or **Timeline intervals** for exact values. In **Trace replay**, select a policy and step through its decisions to inspect the CPU and ready queue.
 
+Use **How to use** for a walkthrough of the inputs and results, and **Algorithm guide** for dispatch rules, use cases, trade-offs, and worked examples for all six policies. Each result card links directly to its policy in the guide.
+
 Check [application health](http://localhost:8081/actuator/health). The response should report `UP`. Set the `PORT` environment variable to override port 8081.
 
 ## Scheduling engine

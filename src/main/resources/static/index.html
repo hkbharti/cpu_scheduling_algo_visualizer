@@ -9,90 +9,207 @@
     <script src="/visualizer.js" defer></script>
 </head>
 <body>
+    <a class="skip-link" href="#simulator">Skip to simulator</a>
     <header class="masthead">
-        <div class="shell heading">
-            <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span>
-            <div>
-                <h1>CPU Scheduling Visualizer</h1>
-                <p>Compare CPU scheduling policies on the same workload.</p>
-            </div>
+        <div class="shell topbar">
+            <a class="brand" href="#top">
+                <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+                CPU Scheduling
+            </a>
+            <nav aria-label="Main navigation">
+                <a href="#simulator">Simulator</a>
+                <a href="#how-to-use">How to use</a>
+                <a href="#algorithm-guide">Algorithm guide</a>
+            </nav>
         </div>
     </header>
-    <main class="shell workspace">
-        <section class="panel workload" aria-labelledby="workload-heading">
-            <div class="section-heading">
-                <h2 id="workload-heading">Workload</h2>
-                <button id="load-example" type="button" class="quiet">Load example</button>
+    <main class="shell" id="top">
+        <section class="hero" aria-labelledby="page-title">
+            <div class="hero-intro">
+                <h1 id="page-title">CPU Scheduling<br>Visualizer</h1>
+                <p>Run the same workload under six scheduling policies. Compare when each process gets CPU time, then replay the decisions that shaped the result.</p>
+                <div class="hero-actions">
+                    <a href="#simulator" class="hero-action">Open simulator <span aria-hidden="true">↓</span></a>
+                    <a href="#algorithm-guide" class="hero-link">Explore algorithms <span aria-hidden="true">↗</span></a>
+                </div>
             </div>
-            <form id="workload-form">
-                <fieldset id="workload-fields">
-                    <legend class="sr-only">Processes and scheduling settings</legend>
-                    <div class="process-grid column-labels" aria-hidden="true">
-                        <span>Process</span><span>Arrival</span><span>Burst</span>
-                        <span>Priority</span><span>Queue</span><span></span>
-                    </div>
-                    <div id="processes"></div>
-                    <button id="add-process" type="button" class="quiet add">+ Add process</button>
-                    <p class="field-hint" id="rank-hint">Lower priority and queue numbers run first.</p>
-                    <fieldset class="policies">
-                        <legend>Policies to compare</legend>
-                        <label><input type="checkbox" name="policy" value="FCFS" checked> FCFS</label>
-                        <label><input type="checkbox" name="policy" value="ROUND_ROBIN" checked> Round Robin</label>
-                        <label><input type="checkbox" name="policy" value="SJF"> SJF</label>
-                        <label><input type="checkbox" name="policy" value="SRTF"> SRTF</label>
-                        <label><input type="checkbox" name="policy" value="PRIORITY"> Priority</label>
-                        <label><input type="checkbox" name="policy" value="MULTILEVEL_QUEUE"> Multilevel Queue</label>
-                    </fieldset>
-                    <div class="quantum" id="rr-quantum-row">
-                        <label for="quantum">Round Robin quantum</label>
-                        <input id="quantum" type="number" value="2" required min="1" max="2147483647" step="1">
-                        <span>ticks</span>
-                    </div>
-                    <div class="quantum" id="mlq-quantum-row" hidden>
-                        <label for="mlq-quantum">Multilevel Queue quantum</label>
-                        <input id="mlq-quantum" type="number" value="2" required min="1" max="2147483647" step="1" disabled>
-                        <span>ticks</span>
-                    </div>
-                    <button class="primary compare" type="submit">Compare schedules</button>
-                </fieldset>
-            </form>
-            <p id="request-status" role="status" class="status"></p>
-            <ul id="request-errors" role="alert" class="errors" hidden></ul>
+            <div class="hero-key">
+                <h2>What the metrics tell you</h2>
+                <dl>
+                    <div><dt>Wait</dt><dd>Total time spent ready but off the CPU.</dd></div>
+                    <div><dt>Response</dt><dd>Time from arrival to the first CPU dispatch.</dd></div>
+                    <div><dt>Turnaround</dt><dd>Time from arrival to completion.</dd></div>
+                </dl>
+            </div>
         </section>
 
-        <div class="analysis">
-            <p id="empty-results" class="panel empty">Run a comparison to see the schedules and replay their decisions.</p>
-            <div id="results" hidden>
-                <section class="panel comparison" aria-labelledby="comparison-heading">
-                    <div class="section-heading">
-                        <h2 id="comparison-heading">Schedule comparison</h2>
-                        <span class="muted units">Time in ticks</span>
-                    </div>
-                    <div id="charts" class="policy-grid"></div>
-                    <ul id="legend" class="legend" aria-label="Gantt chart legend"></ul>
-                </section>
-                <section class="panel replay" aria-labelledby="replay-heading">
-                    <div class="section-heading replay-heading">
-                        <h2 id="replay-heading">Trace replay</h2>
-                        <label class="policy-picker">Policy <select id="replay-policy"></select></label>
-                    </div>
-                    <div class="event" aria-live="polite">
-                        <div class="event-meta"><span id="step-count"></span><span id="event-time"></span></div>
-                        <p id="event-description"></p>
-                    </div>
-                    <dl class="replay-state">
-                        <div><dt>Running</dt><dd id="running"></dd></div>
-                        <div><dt>Ready queue · first to last</dt><dd id="ready"></dd></div>
-                        <div><dt>Completed</dt><dd id="completed"></dd></div>
-                    </dl>
-                    <div class="replay-controls">
-                        <button id="reset-replay" type="button">Reset</button>
-                        <button id="previous-event" type="button">← Previous</button>
-                        <button id="next-event" type="button" class="primary">Next event →</button>
-                    </div>
-                </section>
+        <section id="simulator" aria-labelledby="simulator-heading">
+            <div class="section-intro">
+                <h2 id="simulator-heading">Scheduling simulator</h2>
+                <a href="#how-to-use">How to use the simulator <span aria-hidden="true">↓</span></a>
             </div>
-        </div>
+            <div class="workspace">
+                <section class="panel workload" aria-labelledby="workload-heading">
+                    <div class="section-heading">
+                        <h2 id="workload-heading">Workload</h2>
+                        <button id="load-example" type="button" class="quiet">Load example</button>
+                    </div>
+                    <form id="workload-form">
+                        <fieldset id="workload-fields">
+                            <legend class="sr-only">Processes and scheduling settings</legend>
+                            <div class="process-grid column-labels" aria-hidden="true">
+                                <span>Process</span><span>Arrival</span><span>Burst</span>
+                                <span>Priority</span><span>Queue</span><span></span>
+                            </div>
+                            <div id="processes"></div>
+                            <button id="add-process" type="button" class="quiet add">+ Add process</button>
+                            <p class="field-hint" id="rank-hint">Lower priority and queue numbers run first.</p>
+                            <fieldset class="policies">
+                                <legend>Policies to compare</legend>
+                                <label><input type="checkbox" name="policy" value="FCFS" checked> FCFS</label>
+                                <label><input type="checkbox" name="policy" value="ROUND_ROBIN" checked> Round Robin</label>
+                                <label><input type="checkbox" name="policy" value="SJF"> SJF</label>
+                                <label><input type="checkbox" name="policy" value="SRTF"> SRTF</label>
+                                <label><input type="checkbox" name="policy" value="PRIORITY"> Priority</label>
+                                <label><input type="checkbox" name="policy" value="MULTILEVEL_QUEUE"> Multilevel Queue</label>
+                            </fieldset>
+                            <div class="quantum" id="rr-quantum-row">
+                                <label for="quantum">Round Robin quantum</label>
+                                <input id="quantum" type="number" value="2" required min="1" max="2147483647" step="1">
+                                <span>ticks</span>
+                            </div>
+                            <div class="quantum" id="mlq-quantum-row" hidden>
+                                <label for="mlq-quantum">Multilevel Queue quantum</label>
+                                <input id="mlq-quantum" type="number" value="2" required min="1" max="2147483647" step="1" disabled>
+                                <span>ticks</span>
+                            </div>
+                            <button class="primary compare" type="submit">Compare schedules</button>
+                        </fieldset>
+                    </form>
+                    <p id="request-status" role="status" class="status"></p>
+                    <ul id="request-errors" role="alert" class="errors" hidden></ul>
+                </section>
+
+                <div class="analysis">
+                    <p id="empty-results" class="panel empty">Run a comparison to see the schedules and replay their decisions.</p>
+                    <div id="results" hidden>
+                        <section class="panel comparison" aria-labelledby="comparison-heading">
+                            <div class="section-heading">
+                                <div>
+                                    <h2 id="comparison-heading">Schedule comparison</h2>
+                                    <p class="panel-note">Each chart uses the same time scale.</p>
+                                </div>
+                                <span class="muted units">Time in ticks</span>
+                            </div>
+                            <div id="charts" class="policy-grid"></div>
+                            <ul id="legend" class="legend" aria-label="Gantt chart legend"></ul>
+                        </section>
+                        <section class="panel replay" aria-labelledby="replay-heading">
+                            <div class="section-heading replay-heading">
+                                <h2 id="replay-heading">Trace replay</h2>
+                                <label class="policy-picker">Policy <select id="replay-policy"></select></label>
+                            </div>
+                            <div class="event" aria-live="polite">
+                                <div class="event-meta"><span id="step-count"></span><span id="event-time"></span></div>
+                                <p id="event-description"></p>
+                            </div>
+                            <progress id="replay-progress" aria-label="Replay progress" value="0" max="1"></progress>
+                            <dl class="replay-state">
+                                <div><dt>Running</dt><dd id="running"></dd></div>
+                                <div><dt>Ready queue · first to last</dt><dd id="ready"></dd></div>
+                                <div><dt>Completed</dt><dd id="completed"></dd></div>
+                            </dl>
+                            <div class="replay-controls">
+                                <button id="reset-replay" type="button">Reset</button>
+                                <button id="previous-event" type="button">← Previous</button>
+                                <button id="next-event" type="button" class="primary">Next event →</button>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="how-to-use" class="guide-section" aria-labelledby="usage-heading">
+            <div class="section-intro"><h2 id="usage-heading">How to use the simulator</h2></div>
+            <ol class="usage-grid">
+                <li>
+                    <h3>Set up a workload</h3>
+                    <p>Load the example or enter your own processes. Give each one a unique ID, an arrival tick, and a CPU burst length. Arrival starts at zero or later. A burst is at least one tick.</p>
+                </li>
+                <li>
+                    <h3>Choose policies and compare</h3>
+                    <p>Select the policies to run. Set a quantum for Round Robin or Multilevel Queue. Priority reads the <strong>Priority</strong> column and Multilevel Queue reads the <strong>Queue</strong> column. Lower numbers rank first.</p>
+                </li>
+                <li>
+                    <h3>Read the charts and replay</h3>
+                    <p>Each color identifies a process. Expand <strong>Timeline intervals</strong> for exact start and end ticks, or <strong>Per-process metrics</strong> for individual results. In <strong>Trace replay</strong>, choose a policy and step through its ready queue and CPU state.</p>
+                </li>
+            </ol>
+            <p class="model-note"><strong>Simulation model.</strong> One CPU, one CPU burst per process, and zero time lost to context switches. Ties between simultaneous arrivals use workload row order. Real operating systems can also account for I/O, multiple cores, and switching costs.</p>
+        </section>
+
+        <section id="algorithm-guide" class="guide-section" aria-labelledby="guide-heading">
+            <div class="section-intro"><h2 id="guide-heading">Algorithm guide</h2></div>
+            <p class="guide-intro">A <strong>nonpreemptive</strong> policy lets a running process finish its burst. A <strong>preemptive</strong> policy can interrupt it and let it resume later.</p>
+            <div class="algorithm-grid">
+                <article id="guide-fcfs" class="algorithm-card">
+                    <div class="algorithm-heading"><h3>First-Come, First-Served</h3><span>FCFS</span></div>
+                    <p>Runs processes in arrival order. Once a process starts, it keeps the CPU until its burst finishes. Simultaneous arrivals follow workload row order.</p>
+                    <dl>
+                        <dt>Use case</dt><dd>A simple batch queue where jobs should be served in submission order.</dd>
+                        <dt>Trade-off</dt><dd>A long job can make every short job behind it wait. This is the convoy effect.</dd>
+                        <dt>Example</dt><dd>A arrives at tick 0 with a 6-tick burst. B arrives at tick 1 with a 1-tick burst. B waits until tick 6.</dd>
+                    </dl>
+                </article>
+                <article id="guide-round_robin" class="algorithm-card">
+                    <div class="algorithm-heading"><h3>Round Robin</h3></div>
+                    <p>Gives the first ready process up to one quantum. An unfinished process goes to the back of the queue. New arrivals at the expiration tick enter before that process rejoins.</p>
+                    <dl>
+                        <dt>Use case</dt><dd>Time-sharing between interactive tasks that should each get regular chances to run.</dd>
+                        <dt>Trade-off</dt><dd>A smaller quantum spreads CPU access more frequently and can cause more context switches. This simulator gives those switches zero cost.</dd>
+                        <dt>Example</dt><dd>With quantum 2, A arrives at tick 0 for 6 ticks and B at tick 1 for 1 tick. A runs from 0–2, B from 2–3, then A resumes.</dd>
+                    </dl>
+                </article>
+                <article id="guide-sjf" class="algorithm-card">
+                    <div class="algorithm-heading"><h3>Shortest Job First</h3><span>SJF</span></div>
+                    <p>When the CPU is free, picks the ready process with the shortest CPU burst and runs it to completion. Equal bursts use ready order.</p>
+                    <dl>
+                        <dt>Use case</dt><dd>Batch jobs with known or estimated run times, when reducing average waiting time matters.</dd>
+                        <dt>Trade-off</dt><dd>Long jobs can wait while shorter jobs keep arriving. A short arrival still waits for the current job to finish.</dd>
+                        <dt>Example</dt><dd>If A and B both arrive at tick 0 with bursts of 6 and 2, B runs from 0–2 and A from 2–8.</dd>
+                    </dl>
+                </article>
+                <article id="guide-srtf" class="algorithm-card">
+                    <div class="algorithm-heading"><h3>Shortest Remaining Time First</h3><span>SRTF</span></div>
+                    <p>Runs the process with the least CPU time remaining. A new arrival interrupts the running process only if its burst is strictly shorter than the current process’s remaining time.</p>
+                    <dl>
+                        <dt>Use case</dt><dd>Workloads where short jobs arrive during long jobs and should finish quickly.</dd>
+                        <dt>Trade-off</dt><dd>Requires a remaining-time estimate and can repeatedly delay long jobs when short ones keep arriving.</dd>
+                        <dt>Example</dt><dd>A starts a 6-tick burst at tick 0. B arrives at tick 2 for 1 tick. B runs from 2–3, then A resumes with 4 ticks left.</dd>
+                    </dl>
+                </article>
+                <article id="guide-priority" class="algorithm-card">
+                    <div class="algorithm-heading"><h3>Priority</h3></div>
+                    <p>When the CPU is free, selects the ready process with the lowest priority number. Equal priorities use ready order. This implementation runs each selected process to completion.</p>
+                    <dl>
+                        <dt>Use case</dt><dd>Workloads where some jobs are more urgent, such as a time-sensitive batch job ahead of routine maintenance.</dd>
+                        <dt>Trade-off</dt><dd>Low-priority work can wait indefinitely under a steady stream of higher-priority jobs. The simulator uses fixed priorities.</dd>
+                        <dt>Example</dt><dd>While A runs, B with priority 3 and C with priority 0 arrive. When A finishes, C runs before B.</dd>
+                    </dl>
+                </article>
+                <article id="guide-multilevel_queue" class="algorithm-card">
+                    <div class="algorithm-heading"><h3>Multilevel Queue</h3><span>MLQ</span></div>
+                    <p>Assigns processes to fixed queues. The lowest-numbered ready queue runs first, with Round Robin inside each queue. A higher-priority queue can interrupt a lower one. The interrupted process keeps its unused quantum and place in line.</p>
+                    <dl>
+                        <dt>Use case</dt><dd>Separate classes of work, such as foreground jobs in queue 0 and background jobs in queue 1.</dd>
+                        <dt>Trade-off</dt><dd>Busy high-priority queues can starve lower queues. Processes stay in their assigned queue throughout the run.</dd>
+                        <dt>Example</dt><dd>With quantum 3, A from queue 1 runs for one tick before a queue 0 job arrives. A has two ticks of its quantum left when it resumes.</dd>
+                    </dl>
+                </article>
+            </div>
+            <a class="back-link" href="#simulator">Back to simulator <span aria-hidden="true">↑</span></a>
+        </section>
     </main>
     <template id="process-template">
         <div class="process-grid process-row">
