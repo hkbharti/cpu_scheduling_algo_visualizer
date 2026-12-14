@@ -11,6 +11,8 @@ mvn verify
 mvn spring-boot:run
 ```
 
+Open the [visualizer](http://localhost:8081/) to compare the example workload. Edit the processes or Round Robin quantum and select **Compare schedules** to run it again. Both Gantt charts use the same time scale. Expand **Per-process metrics** or **Timeline intervals** for exact values. In **Trace replay**, select a policy and step through arrivals, dispatches, quantum expirations, and completions to inspect the CPU and ready queue.
+
 Check [application health](http://localhost:8081/actuator/health). The response should report `UP`. Set the `PORT` environment variable to override port 8081.
 
 ## Scheduling engine
@@ -56,5 +58,6 @@ Process IDs must be nonblank and unique. Arrival times are nonnegative integers,
 1. Bootstrap the Spring Boot application and verify its health endpoint.
 2. Define scheduling rules and expected results for small workloads. Implement FCFS and Round Robin in plain Java with JUnit tests.
 3. Return timelines, metrics, and ordered events for multiple policies through one API request.
-4. Build the comparison view and trace replay, then add SJF, SRTF, Priority, and Multilevel Queue.
-5. Containerize the application and use Jenkins to verify, package, and deploy releases.
+4. Build the FCFS and Round Robin comparison view and trace replay.
+5. Add SJF, SRTF, Priority, and Multilevel Queue.
+6. Containerize the application and use Jenkins to verify, package, and deploy releases.

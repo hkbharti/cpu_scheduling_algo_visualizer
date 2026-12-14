@@ -1,0 +1,306 @@
+"use strict";
+
+const byId = (id) => document.getElementById(id);
+const form = byId("workload-form");
+const fields = byId("workload-fields");
+const processes = byId("processes");
+const policyPicker = byId("replay-policy");
+const example = [
+    { id: "P1", arrival: 0, burst: 8 },
+    { id: "P2", arrival: 1, burst: 3 },
+    { id: "P3", arrival: 2, burst: 1 },
+    { id: "P4", arrival: 3, burst: 2 },
+];
+const colors = ["#a1d8cd", "#bdd5f8", "#f4ce8e", "#d7c4ef", "#f3bdb9", "#cbdc9f"];
+const formatAverage = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+let results = [];
+let cursors = [];
+let duration = 0;
+let step = 0;
+
+function element(tag, text = "", className = "") {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    node.className = className;
+    return node;
+}
+
+function addProcess(process, focus = false) {
+    const row = byId("process-template").content.firstElementChild.cloneNode(true);
+    for (const input of row.querySelectorAll("input")) {
+        input.value = process[input.dataset.field];
+    }
+    row.querySelector(".remove").addEventListener("click", () => {
+        const neighbor = row.nextElementSibling ?? row.previousElementSibling;
+        row.remove();
+        updateRowLabels();
+        neighbor?.querySelector("input").focus();
+        markWorkloadEdited();
+    });
+    processes.append(row);
+    updateRowLabels();
+    if (focus) row.querySelector("input").focus();
+}
+
+function updateRowLabels() {
+    const labels = { id: "ID", arrival: "arrival time", burst: "burst time" };
+    Array.from(processes.children).forEach((row, index) => {
+        for (const input of row.querySelectorAll("input")) {
+            input.setAttribute("aria-label", `Process ${index + 1} ${labels[input.dataset.field]}`);
+        }
+        const remove = row.querySelector(".remove");
+        remove.setAttribute("aria-label", `Remove process ${index + 1}`);
+        remove.disabled = processes.children.length === 1;
+    });
+    byId("add-process").disabled = processes.children.length >= 1000;
+}
+
+function loadExample() {
+    processes.replaceChildren();
+    example.forEach((process) => addProcess(process));
+    byId("quantum").value = 2;
+}
+
+function markWorkloadEdited() {
+    byId("request-errors").hidden = true;
+    byId("request-status").textContent = results.length
+        ? "Workload edited. Compare again to update the results."
+        : "";
+}
+
+function policyName(policy) {
+    return policy.algorithm === "FCFS" ? "FCFS" : "Round Robin";
+}
+
+function makeTable(headers, rows) {
+    const table = element("table");
+    const header = table.createTHead().insertRow();
+    for (const name of headers) {
+        const cell = element("th", name);
+        cell.scope = "col";
+        header.append(cell);
+    }
+    const body = table.createTBody();
+    for (const [label, ...values] of rows) {
+        const row = body.insertRow();
+        const cell = element("th", label);
+        cell.scope = "row";
+        row.append(cell);
+        for (const value of values) row.insertCell().textContent = value;
+    }
+    const wrapper = element("div", "", "table-scroll");
+    wrapper.append(table);
+    return wrapper;
+}
+
+function tableDetails(label, buildTable) {
+    const details = element("details");
+    details.append(element("summary", label));
+    details.addEventListener("toggle", () => {
+        if (details.open && details.children.length === 1) details.append(buildTable());
+    });
+    return details;
+}
+
+function makePolicyCard(result, processColors) {
+    const title = element("div", "", "policy-title");
+    title.append(element("h3", policyName(result.policy)));
+    if (result.policy.algorithm === "ROUND_ROBIN") {
+        title.append(element("span", `Quantum ${result.policy.quantum}`, "muted"));
+    }
+
+    const track = element("div", "", "track");
+    track.setAttribute("aria-hidden", "true");
+    for (const slice of result.timeline) {
+        const name = slice.processId ?? "Idle";
+        const width = (slice.end - slice.start) / duration * 100;
+        const block = element("span", width >= 7 ? name : "", slice.processId === null ? "slice idle" : "slice");
+        block.style.flex = `0 0 ${width}%`;
+        if (slice.processId !== null) block.style.backgroundColor = processColors.get(slice.processId);
+        block.title = `${name} · ${slice.start}–${slice.end}`;
+        track.append(block);
+    }
+    const cursor = element("span", "", "cursor");
+    cursor.setAttribute("aria-hidden", "true");
+    cursors.push(cursor);
+    const trackWrap = element("div", "", "track-wrap");
+    trackWrap.append(track, cursor);
+    const axis = element("div", "", "axis");
+    axis.append(element("span", "0"), element("span", String(duration)));
+
+    const averages = element("dl", "", "averages");
+    averages.setAttribute("aria-label", "Average times in ticks");
+    for (const [key, label] of [["waiting", "Avg. wait"], ["response", "Avg. response"], ["turnaround", "Avg. turnaround"]]) {
+        const item = element("div");
+        item.append(element("dt", label), element("dd", formatAverage.format(result.averages[key])));
+        averages.append(item);
+    }
+
+    const metrics = tableDetails("Per-process metrics", () => makeTable(
+        ["Process", "Finish", "Wait", "Response", "Turnaround"],
+        result.metrics.map((row) => [row.processId, row.completion, row.waiting, row.response, row.turnaround]),
+    ));
+    const intervals = tableDetails("Timeline intervals", () => makeTable(
+        ["Process", "Start", "End"],
+        result.timeline.map((slice) => [slice.processId ?? "Idle", slice.start, slice.end]),
+    ));
+    const card = element("article", "", "policy-card");
+    card.append(title, trackWrap, axis, averages, metrics, intervals);
+    return card;
+}
+
+function renderComparison(workload) {
+    const processColors = new Map(workload.map(({ id }, index) => [id, colors[index % colors.length]]));
+    duration = Math.max(...results.map(({ timeline }) => timeline.at(-1).end));
+    cursors = [];
+    byId("charts").replaceChildren(...results.map((result) => makePolicyCard(result, processColors)));
+
+    const entries = [...processColors].map(([id, color]) => legendEntry(id, color));
+    if (results.some(({ timeline }) => timeline.some(({ processId }) => processId === null))) {
+        entries.push(legendEntry("Idle", null));
+    }
+    byId("legend").replaceChildren(...entries);
+    policyPicker.replaceChildren(...results.map(({ policy }, index) => {
+        const option = element("option", policyName(policy));
+        option.value = index;
+        return option;
+    }));
+    byId("empty-results").hidden = true;
+    byId("results").hidden = false;
+    step = 0;
+    renderReplay();
+}
+
+function legendEntry(label, color) {
+    const item = element("li");
+    const swatch = element("span", "", color ? "swatch" : "swatch idle");
+    if (color) swatch.style.backgroundColor = color;
+    item.append(swatch, element("span", label));
+    return item;
+}
+
+function renderReplay() {
+    const policyIndex = Number(policyPicker.value);
+    const { trace } = results[policyIndex];
+    // A Set preserves ready-queue order and makes dispatch removal efficient.
+    const ready = new Set();
+    const completed = [];
+    let running = null;
+    let description = "Before the first event. Step forward to see how the scheduler handles arrivals.";
+    for (let i = 0; i < step; i++) {
+        const { type, processId } = trace[i];
+        switch (type) {
+            case "ARRIVED":
+                ready.add(processId);
+                description = `${processId} arrived and joined the ready queue.`;
+                break;
+            case "DISPATCHED":
+                ready.delete(processId);
+                running = processId;
+                description = `${processId} started running from the front of the ready queue.`;
+                break;
+            case "QUANTUM_EXPIRED":
+                running = null;
+                ready.add(processId);
+                description = `${processId} used its quantum and moved to the back of the ready queue.`;
+                break;
+            case "COMPLETED":
+                running = null;
+                completed.push(processId);
+                description = `${processId} finished its CPU burst.`;
+                break;
+        }
+    }
+    const event = trace[step - 1];
+    const time = event?.time ?? 0;
+    byId("step-count").textContent = `Step ${step} of ${trace.length}`;
+    byId("event-time").textContent = `Tick ${time}`;
+    byId("event-description").textContent = description;
+    byId("running").textContent = running ?? "None";
+    byId("ready").textContent = [...ready].join(" → ") || "Empty";
+    byId("completed").textContent = completed.join(", ") || "None";
+    byId("reset-replay").disabled = step === 0;
+    byId("previous-event").disabled = step === 0;
+    byId("next-event").disabled = step === trace.length;
+    cursors.forEach((cursor, index) => {
+        cursor.hidden = index !== policyIndex || step === 0;
+        cursor.style.left = `${time / duration * 100}%`;
+    });
+}
+
+function showErrors(messages) {
+    const errors = byId("request-errors");
+    errors.replaceChildren(...messages.map((message) => element("li", message)));
+    errors.hidden = false;
+}
+
+form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (fields.disabled) return;
+    const workload = Array.from(processes.children, (row) => ({
+        id: row.querySelector('[data-field="id"]').value.trim(),
+        arrival: row.querySelector('[data-field="arrival"]').valueAsNumber,
+        burst: row.querySelector('[data-field="burst"]').valueAsNumber,
+    }));
+    const policies = [{ algorithm: "FCFS" }, { algorithm: "ROUND_ROBIN", quantum: byId("quantum").valueAsNumber }];
+    byId("request-errors").hidden = true;
+    byId("request-status").textContent = "Comparing schedules…";
+    fields.disabled = true;
+    byId("load-example").disabled = true;
+    try {
+        const response = await fetch("/api/v1/simulations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ workload, policies }),
+            signal: AbortSignal.timeout(15000),
+        });
+        const body = await response.json();
+        if (response.ok) {
+            results = body.results;
+            renderComparison(workload);
+            byId("request-status").textContent = "Comparison ready.";
+        } else {
+            const errors = body.errors?.map(({ field, message }) => `${field}: ${message}`);
+            showErrors(errors ?? ["The comparison failed. Try again."]);
+            byId("request-status").textContent = results.length ? "Showing the last successful comparison." : "";
+        }
+    } catch {
+        showErrors(["Could not load a comparison. Check the server and try again."]);
+        byId("request-status").textContent = results.length ? "Showing the last successful comparison." : "";
+    } finally {
+        fields.disabled = false;
+        byId("load-example").disabled = false;
+    }
+});
+
+form.addEventListener("input", markWorkloadEdited);
+byId("add-process").addEventListener("click", () => {
+    const ids = new Set(Array.from(processes.querySelectorAll('[data-field="id"]'), (input) => input.value.trim()));
+    let number = processes.children.length + 1;
+    while (ids.has(`P${number}`)) number++;
+    addProcess({ id: `P${number}`, arrival: 0, burst: 1 }, true);
+    markWorkloadEdited();
+});
+byId("load-example").addEventListener("click", () => {
+    loadExample();
+    markWorkloadEdited();
+});
+policyPicker.addEventListener("change", () => {
+    step = 0;
+    renderReplay();
+});
+byId("reset-replay").addEventListener("click", () => {
+    step = 0;
+    renderReplay();
+});
+byId("previous-event").addEventListener("click", () => {
+    step--;
+    renderReplay();
+});
+byId("next-event").addEventListener("click", () => {
+    step++;
+    renderReplay();
+});
+
+loadExample();
+form.requestSubmit();

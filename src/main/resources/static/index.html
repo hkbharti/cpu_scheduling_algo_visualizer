@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>CPU Scheduling Visualizer</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/visualizer.js" defer></script>
+</head>
+<body>
+    <header class="masthead">
+        <div class="shell heading">
+            <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+            <div>
+                <h1>CPU Scheduling Visualizer</h1>
+                <p>Compare FCFS and Round Robin on the same workload.</p>
+            </div>
+        </div>
+    </header>
+    <main class="shell workspace">
+        <section class="panel workload" aria-labelledby="workload-heading">
+            <div class="section-heading">
+                <h2 id="workload-heading">Workload</h2>
+                <button id="load-example" type="button" class="quiet">Load example</button>
+            </div>
+            <form id="workload-form">
+                <fieldset id="workload-fields">
+                    <legend class="sr-only">Processes and scheduling settings</legend>
+                    <div class="process-grid column-labels" aria-hidden="true">
+                        <span>Process</span><span>Arrival</span><span>Burst</span><span></span>
+                    </div>
+                    <div id="processes"></div>
+                    <button id="add-process" type="button" class="quiet add">+ Add process</button>
+                    <div class="quantum">
+                        <label for="quantum">Round Robin quantum</label>
+                        <input id="quantum" type="number" value="2" required min="1" max="2147483647" step="1">
+                        <span>ticks</span>
+                    </div>
+                    <button class="primary compare" type="submit">Compare schedules</button>
+                </fieldset>
+            </form>
+            <p id="request-status" role="status" class="status"></p>
+            <ul id="request-errors" role="alert" class="errors" hidden></ul>
+        </section>
+
+        <div class="analysis">
+            <p id="empty-results" class="panel empty">Run a comparison to see the schedules and replay their decisions.</p>
+            <div id="results" hidden>
+                <section class="panel comparison" aria-labelledby="comparison-heading">
+                    <div class="section-heading">
+                        <h2 id="comparison-heading">Schedule comparison</h2>
+                        <span class="muted units">Time in ticks</span>
+                    </div>
+                    <div id="charts" class="policy-grid"></div>
+                    <ul id="legend" class="legend" aria-label="Gantt chart legend"></ul>
+                </section>
+                <section class="panel replay" aria-labelledby="replay-heading">
+                    <div class="section-heading replay-heading">
+                        <h2 id="replay-heading">Trace replay</h2>
+                        <label class="policy-picker">Policy <select id="replay-policy"></select></label>
+                    </div>
+                    <div class="event" aria-live="polite">
+                        <div class="event-meta"><span id="step-count"></span><span id="event-time"></span></div>
+                        <p id="event-description"></p>
+                    </div>
+                    <dl class="replay-state">
+                        <div><dt>Running</dt><dd id="running"></dd></div>
+                        <div><dt>Ready queue · first to last</dt><dd id="ready"></dd></div>
+                        <div><dt>Completed</dt><dd id="completed"></dd></div>
+                    </dl>
+                    <div class="replay-controls">
+                        <button id="reset-replay" type="button">Reset</button>
+                        <button id="previous-event" type="button">← Previous</button>
+                        <button id="next-event" type="button" class="primary">Next event →</button>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+    <template id="process-template">
+        <div class="process-grid process-row">
+            <input data-field="id" type="text" required>
+            <input data-field="arrival" type="number" required min="0" max="2147483647" step="1">
+            <input data-field="burst" type="number" required min="1" max="2147483647" step="1">
+            <button type="button" class="remove">×</button>
+        </div>
+    </template>
+</body>
+</html>
