@@ -66,11 +66,31 @@ Each request accepts up to 1,000 processes and 10 policy configurations. The CPU
 {"errors":[{"field":"policies[1].quantum","message":"Quantum must be a positive integer"}]}
 ```
 
-## Build sequence
+## Run with Docker
 
-1. Bootstrap the Spring Boot application and verify its health endpoint.
-2. Define scheduling rules and expected results for small workloads. Implement FCFS and Round Robin in plain Java with JUnit tests.
-3. Return timelines, metrics, and ordered events for multiple policies through one API request.
-4. Build the FCFS and Round Robin comparison view and trace replay.
-5. Add SJF, SRTF, Priority, and Multilevel Queue.
-6. Containerize the application and use Jenkins to verify, package, and deploy releases.
+```sh
+docker build --platform linux/amd64 -t cpu-scheduling-visualizer:local .
+docker run --rm -p 127.0.0.1:8081:8081 cpu-scheduling-visualizer:local
+```
+
+Open the [visualizer](http://localhost:8081/). In a second terminal with Bash, curl, and Python 3 available, run `bash scripts/smoke-test.sh http://127.0.0.1:8081`. The smoke test checks Actuator health, the web page, and expected FCFS and Round Robin results for a known workload. The container runs as a non-root user and accepts Render's `PORT` environment variable.
+
+## Jenkins and Render
+
+Configure a Jenkins Multibranch Pipeline for this repository and include the `v2` branch. Provide an agent labeled `linux-docker` with Git, Java 21, Maven, Bash, curl, Python 3, and Docker with an accessible local Linux daemon that can build and run `linux/amd64` images. Jenkins needs Declarative Pipeline, Git, JUnit, and Credentials Binding support.
+
+The pipeline always runs Maven verification, publishes JUnit results, builds the image, and smoke-tests an isolated container on a dynamically assigned localhost port. Publish and deploy actions are limited to `v2`.
+
+| `RELEASE_ACTION` | Behavior after verification |
+| --- | --- |
+| `verify` (default) | Finish after the local container smoke test. No registry or Render credentials are required. |
+| `publish` | Push the tested image to `ghcr.io/hkbharti/cpu-scheduling-visualizer`, tag it with the commit SHA and Jenkins build number, and archive its registry digest in `release-image.txt`. |
+| `deploy` | Publish the image, deploy its digest to the specified Render service, wait for that deployment to go live, then smoke-test the public URL. |
+
+To set up the first release:
+
+1. Add the Jenkins username/password credential `ghcr-publisher` with a GitHub username and a GHCR token that can push to the package. Run `v2` with `RELEASE_ACTION=publish`.
+2. Create an **Existing Image** web service in Render using the archived image digest. If the package is private, configure a registry credential with pull access in Render. Set the health check path to `/actuator/health`. [Render image-backed services](https://render.com/docs/deploying-an-image)
+3. Add the Jenkins secret-text credential `render-api-key` with permission to read the service, trigger its deployments, and read their status. Run `v2` with `RELEASE_ACTION=deploy` and the service's `srv-…` ID in `RENDER_SERVICE_ID`. [Render deploy API](https://api-docs.render.com/reference/create-deploy)
+
+Keep previous published digests available in GHCR so Render can roll back to a known image. [Render rollbacks](https://render.com/docs/rollbacks)
