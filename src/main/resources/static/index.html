@@ -110,6 +110,12 @@
                                 <input id="mlq-quantum" type="number" value="2" required min="1" max="2147483647" step="1" disabled>
                                 <span>ticks</span>
                             </div>
+                            <div class="quantum">
+                                <label for="context-switch-cost">Context-switch cost</label>
+                                <input id="context-switch-cost" type="number" value="0" required min="0" max="2147483647" step="1" aria-describedby="switch-cost-hint">
+                                <span>ticks</span>
+                            </div>
+                            <p class="field-hint" id="switch-cost-hint">Applied to all policies when the CPU changes directly from one process to another.</p>
                             <button class="primary compare" type="submit">Compare schedules</button>
                         </fieldset>
                     </form>
@@ -185,7 +191,7 @@
                     <p>Each color identifies a process. Expand <strong>Timeline intervals</strong> for exact start and end ticks, or <strong>Per-process metrics</strong> for individual results. In <strong>Trace replay</strong>, choose a policy and step through its ready queue and CPU state.</p>
                 </li>
             </ol>
-            <p class="model-note"><strong>Simulation model.</strong> One CPU, one CPU burst per process, and zero time lost to context switches. Ties between simultaneous arrivals use workload row order. Real operating systems can also account for I/O, multiple cores, and switching costs.</p>
+            <p class="model-note"><strong>Simulation model.</strong> One CPU and one burst per process. Context-switch cost defaults to zero. The first dispatch, dispatches after idle gaps, and consecutive slices of the same process incur no cost. Arrivals during a switch enter the ready queue before the next dispatch.</p>
         </section>
 
         <section id="algorithm-guide" class="guide-section" aria-labelledby="guide-heading">
@@ -206,7 +212,7 @@
                     <p>Gives the first ready process up to one quantum. An unfinished process goes to the back of the queue. New arrivals at the expiration tick enter before that process rejoins.</p>
                     <dl>
                         <dt>Use case</dt><dd>Time-sharing between interactive tasks that should each get regular chances to run.</dd>
-                        <dt>Trade-off</dt><dd>A smaller quantum spreads CPU access more frequently and can cause more context switches. This simulator gives those switches zero cost.</dd>
+                        <dt>Trade-off</dt><dd>A smaller quantum spreads CPU access more frequently and can cause more context switches. Set a positive switch cost to see how the overhead changes waiting and response times.</dd>
                         <dt>Example</dt><dd>With quantum 2, A arrives at tick 0 for 6 ticks and B at tick 1 for 1 tick. A runs from 0–2, B from 2–3, then A resumes.</dd>
                     </dl>
                 </article>

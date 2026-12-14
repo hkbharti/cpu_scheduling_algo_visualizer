@@ -10,6 +10,7 @@ import dev.hrishikesh.scheduler.engine.SchedulingEngine.Event;
 import dev.hrishikesh.scheduler.engine.SchedulingEngine.Job;
 import dev.hrishikesh.scheduler.engine.SchedulingEngine.Metrics;
 import dev.hrishikesh.scheduler.engine.SchedulingEngine.Slice;
+import dev.hrishikesh.scheduler.engine.SchedulingEngine.SliceType;
 
 class SchedulingEngineTest {
     private final SchedulingEngine engine = new SchedulingEngine();
@@ -97,6 +98,33 @@ class SchedulingEngineTest {
                 result.trace().subList(3, 5));
         assertEquals(new Metrics("A", 12, 12, 5, 0), result.metrics().getLast());
         assertEquals(result, engine.simulate(workload, MULTILEVEL_QUEUE, 3));
+    }
+
+    @Test
+    void roundRobinSkipsSwitchCostForSameProcessAndIdleGaps() {
+        var result = engine.simulate(List.of(new Job("A", 0, 3), new Job("B", 5, 1)), ROUND_ROBIN, 1, 9);
+
+        assertEquals(List.of(new Slice("A", 0, 1), new Slice("A", 1, 2), new Slice("A", 2, 3),
+                new Slice(null, 3, 5), new Slice("B", 5, 6)), result.timeline());
+        assertEquals(0, result.contextSwitches());
+        assertEquals(0, result.contextSwitchTime());
+    }
+
+    @Test
+    void srtfChoosesTheNextProcessAfterArrivalsDuringASwitch() {
+        var result = engine.simulate(List.of(new Job("A", 0, 8), new Job("B", 1, 4),
+                new Job("C", 2, 1)), SRTF, 1, 2);
+
+        assertEquals(List.of(new Slice("A", 0, 1), new Slice(null, 1, 3, SliceType.CONTEXT_SWITCH),
+                new Slice("C", 3, 4), new Slice(null, 4, 6, SliceType.CONTEXT_SWITCH),
+                new Slice("B", 6, 10), new Slice(null, 10, 12, SliceType.CONTEXT_SWITCH),
+                new Slice("A", 12, 19)), result.timeline());
+        assertEquals(List.of(new Event(4, 1, CONTEXT_SWITCH_STARTED, null),
+                new Event(5, 2, ARRIVED, "C"), new Event(6, 3, DISPATCHED, "C")),
+                result.trace().subList(4, 7));
+        assertEquals(new Metrics("C", 4, 2, 1, 1), result.metrics().getFirst());
+        assertEquals(3, result.contextSwitches());
+        assertEquals(6, result.contextSwitchTime());
     }
 
     @Test

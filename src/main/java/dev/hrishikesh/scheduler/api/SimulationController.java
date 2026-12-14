@@ -32,6 +32,10 @@ public class SimulationController {
         List<FieldError> errors = new ArrayList<>();
         validateWorkload(request.workload(), errors);
         validatePolicies(request.policies(), errors);
+        int contextSwitchCost = request.contextSwitchCost() == null ? 0 : request.contextSwitchCost();
+        if (contextSwitchCost < 0) {
+            errors.add(new FieldError("contextSwitchCost", "Context-switch cost must be a nonnegative integer"));
+        }
         if (!errors.isEmpty()) {
             return invalidRequest(errors);
         }
@@ -50,7 +54,7 @@ public class SimulationController {
                         process.queue() == null ? 0 : process.queue()))
                 .toList();
         List<PolicyResult> results = request.policies().stream()
-                .map(policy -> simulate(jobs, policy))
+                .map(policy -> simulate(jobs, policy, contextSwitchCost))
                 .toList();
         return ResponseEntity.ok(new ComparisonResponse(results));
     }
@@ -127,15 +131,16 @@ public class SimulationController {
         return slices;
     }
 
-    private PolicyResult simulate(List<Job> jobs, PolicyInput policy) {
+    private PolicyResult simulate(List<Job> jobs, PolicyInput policy, int contextSwitchCost) {
         Result result = engine.simulate(jobs, Algorithm.valueOf(policy.algorithm()),
-                policy.quantum() == null ? Integer.MAX_VALUE : policy.quantum());
+                policy.quantum() == null ? Integer.MAX_VALUE : policy.quantum(), contextSwitchCost);
         List<Metrics> metrics = result.metrics();
         var averages = new Averages(
                 metrics.stream().mapToLong(Metrics::turnaround).sum() / (double) metrics.size(),
                 metrics.stream().mapToLong(Metrics::waiting).sum() / (double) metrics.size(),
                 metrics.stream().mapToLong(Metrics::response).sum() / (double) metrics.size());
-        return new PolicyResult(policy, result.timeline(), metrics, averages, result.trace());
+        return new PolicyResult(policy, result.timeline(), metrics, averages, result.trace(),
+                result.contextSwitches(), result.contextSwitchTime());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -147,7 +152,8 @@ public class SimulationController {
         return ResponseEntity.badRequest().body(new ErrorResponse(errors));
     }
 
-    public record ComparisonRequest(List<ProcessInput> workload, List<PolicyInput> policies) {}
+    public record ComparisonRequest(List<ProcessInput> workload, List<PolicyInput> policies,
+                                    Integer contextSwitchCost) {}
 
     public record ProcessInput(String id, Integer arrival, Integer burst, Integer priority, Integer queue) {}
 
@@ -156,7 +162,7 @@ public class SimulationController {
     public record ComparisonResponse(List<PolicyResult> results) {}
 
     public record PolicyResult(PolicyInput policy, List<Slice> timeline, List<Metrics> metrics,
-                               Averages averages, List<Event> trace) {}
+                               Averages averages, List<Event> trace, long contextSwitches, long contextSwitchTime) {}
 
     public record Averages(double turnaround, double waiting, double response) {}
 

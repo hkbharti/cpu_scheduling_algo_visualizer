@@ -17,13 +17,15 @@ Use **How to use** for a walkthrough of the inputs and results, and **Algorithm 
 
 **Guided experiments** loads and runs one of three preset comparisons. Try the FCFS convoy effect, SRTF preemption, or Multilevel Queue interruption, then use the checkpoint controls to jump between the events that explain each result. The usual replay controls still let you step through individual events.
 
-With **Round Robin** selected, enable **Compare Round Robin quanta 1, 2, and 4** and run the comparison. Each setting gets its own Gantt chart, metrics, and trace on the same workload. Select the quantum by name in **Trace replay**.
+With **Round Robin** selected, enable **Compare Round Robin quanta 1, 2, and 4** and run the comparison. Each setting gets its own Gantt chart, metrics, and trace on the same workload. Set **Context-switch cost** above zero to see the overhead as separate Gantt intervals and compare the switch count and overhead in ticks for each run. Select the quantum by name in **Trace replay**. Guided experiments reset the cost to zero so their checkpoint times match the walkthrough.
 
 Check [application health](http://localhost:8081/actuator/health). The response should report `UP`. Set the `PORT` environment variable to override port 8081.
 
 ## Scheduling engine
 
-The engine simulates one CPU with one CPU burst per process and zero context-switch cost. Simultaneous arrivals enter in workload order. Equal ranks use ready order, which a preempted process keeps until a quantum expires. At a slice boundary, arrivals enter the ready queue before a process whose quantum expires is requeued. A process that finishes exactly at the quantum boundary completes normally.
+The engine simulates one CPU with one CPU burst per process. The shared context-switch cost defaults to zero and is charged when the CPU passes directly from one process to another. The first dispatch, dispatches after an idle gap, and consecutive slices of the same process incur no cost. Arrivals during a switch enter the queue before the scheduler selects the next process.
+
+Simultaneous arrivals enter in workload order. Equal ranks use ready order, which a preempted process keeps until a quantum expires. At a slice boundary, arrivals enter the ready queue before a process whose quantum expires is requeued. A process that finishes exactly at the quantum boundary completes normally.
 
 | Policy | Dispatch and preemption rules |
 | --- | --- |
@@ -34,9 +36,11 @@ The engine simulates one CPU with one CPU burst per process and zero context-swi
 | Priority | Runs the ready process with the lowest priority number to completion. |
 | Multilevel Queue | Selects the lowest-numbered nonempty queue. Each queue uses Round Robin with the same configured quantum. A higher-priority queue arrival interrupts a lower queue immediately. The interrupted process keeps its ready order and unused quantum. Processes stay in their assigned queues. |
 
-Each result includes timeline intervals (`[start, end)`), per-process metrics, and an ordered event trace. For replay, `ARRIVED` makes a process ready, `DISPATCHED` moves it to the CPU, `PREEMPTED` returns it to its policy's ready order, `QUANTUM_EXPIRED` requeues it at the back of its queue, and `COMPLETED` clears the CPU. Use sequence numbers to step through events that share a timestamp. Idle periods are explicit intervals with a null process ID.
+Each result includes timeline intervals (`[start, end)`), per-process metrics, and an ordered event trace. The interval type is `CPU`, `IDLE`, or `CONTEXT_SWITCH`. Idle and switching intervals have a null process ID. Waiting, response, and turnaround use the actual dispatch and completion ticks, including any intervening overhead.
 
-For example, with A arriving at 0 for 4 ticks, B arriving at 1 for 1 tick, and C arriving at 2 for 2 ticks, FCFS runs A from 0–4, B from 4–5, then C from 5–7. Round Robin with quantum 2 runs A from 0–2, B from 2–3, C from 3–5, then A from 5–7.
+For replay, `ARRIVED` makes a process ready, `DISPATCHED` moves it to the CPU, `PREEMPTED` returns it to its policy's ready order, `QUANTUM_EXPIRED` requeues it at the back of its queue, and `COMPLETED` clears the CPU. `CONTEXT_SWITCH_STARTED` marks the start of an overhead interval that ends at the next dispatch. Use sequence numbers to step through events that share a timestamp.
+
+For example, with zero switch cost, A arriving at 0 for 4 ticks, B arriving at 1 for 1 tick, and C arriving at 2 for 2 ticks, FCFS runs A from 0–4, B from 4–5, then C from 5–7. Round Robin with quantum 2 runs A from 0–2, B from 2–3, C from 3–5, then A from 5–7.
 
 ## Compare policies via the API
 
@@ -60,7 +64,7 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8081/api/v1/simulations `
     -ContentType application/json -Body $body | ConvertTo-Json -Depth 10
 ```
 
-The response has a `results` array in policy request order. Each entry contains the policy settings, `timeline`, per-process `metrics`, workload `averages` for turnaround, waiting, and response, and an ordered `trace` for replay. In this example, the FCFS average response time is 2 ticks and the Round Robin average is 2/3 of a tick. To compare different quanta, add another `ROUND_ROBIN` configuration.
+The response has a `results` array in policy request order. Each entry contains the policy settings, `timeline`, per-process `metrics`, workload `averages` for turnaround, waiting, and response, and an ordered `trace` for replay. In this example, the FCFS average response time is 2 ticks and the Round Robin average is 2/3 of a tick. To compare different quanta, add another `ROUND_ROBIN` configuration. To model overhead, add a nonnegative integer `contextSwitchCost` alongside `workload` and `policies`. Each result reports `contextSwitches` (including when the cost is zero) and `contextSwitchTime` in ticks.
 
 Use `FCFS`, `ROUND_ROBIN`, `SJF`, `SRTF`, `PRIORITY`, or `MULTILEVEL_QUEUE` as the algorithm name. Each process may include nonnegative integer `priority` and `queue` fields, both defaulting to 0. Process IDs must be nonblank and unique. Arrival times are nonnegative integers and burst times are positive integers. Round Robin and Multilevel Queue require a positive integer `quantum`. Omit it for the other policies.
 

@@ -125,6 +125,7 @@ fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
 .slice { display: grid; place-items: center; min-width: 0; overflow: hidden; font-size: .76rem; font-weight: 750; white-space: nowrap; }
 .slice + .slice { box-shadow: inset 1px 0 rgba(23, 38, 59, .2); }
 .idle { background: repeating-linear-gradient(135deg, #e2e8ef, #e2e8ef 4px, #cbd5e1 4px, #cbd5e1 5px); }
+.context-switch { background: repeating-linear-gradient(135deg, #ddd6fe 0 3px, #b4a2e8 3px 5px); }
 .cursor { position: absolute; top: -.25rem; bottom: -.25rem; width: 2px; background: #17263b; box-shadow: 0 0 0 1px #fff; pointer-events: none; transform: translateX(-50%); }
 .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: .74rem; font-variant-numeric: tabular-nums; }
 .legend { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .85rem 0 0; padding: 0; list-style: none; font-size: .82rem; }
@@ -133,6 +134,7 @@ fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
 .averages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; margin-block: .75rem; padding: .6rem; border-radius: .45rem; background: #f0f3fa; }
 .averages dt, .replay-state dt { font-size: .74rem; color: var(--muted); }
 .averages dd { font-size: 1.13rem; line-height: 1.3; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.switch-summary { margin: -.25rem 0 .65rem; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
 details + details { margin-top: .35rem; }
 summary { cursor: pointer; font-weight: 650; font-size: .84rem; }
 .table-scroll { overflow: auto; max-height: 16rem; }

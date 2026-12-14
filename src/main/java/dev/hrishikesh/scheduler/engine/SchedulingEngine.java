@@ -29,8 +29,15 @@ public final class SchedulingEngine {
     }
 
     public Result simulate(List<Job> workload, Algorithm algorithm, int quantum) {
+        return simulate(workload, algorithm, quantum, 0);
+    }
+
+    public Result simulate(List<Job> workload, Algorithm algorithm, int quantum, int contextSwitchCost) {
         if (quantum <= 0) {
             throw new IllegalArgumentException("Quantum must be positive");
+        }
+        if (contextSwitchCost < 0) {
+            throw new IllegalArgumentException("Context-switch cost must be nonnegative");
         }
         List<Job> jobs = List.copyOf(workload);
         Set<String> ids = new HashSet<>();
@@ -58,18 +65,34 @@ public final class SchedulingEngine {
         long nextReadyOrder = 0;
         long clock = 0;
         int sliceLimit = algorithm.usesQuantum() ? quantum : Integer.MAX_VALUE;
+        PendingJob previous = null;
+        long contextSwitches = 0;
 
         while (nextArrival < arrivals.size() || !ready.isEmpty()) {
             if (ready.isEmpty() && arrivals.get(nextArrival).job.arrival() > clock) {
                 long resumeAt = arrivals.get(nextArrival).job.arrival();
                 timeline.add(new Slice(null, clock, resumeAt));
                 clock = resumeAt;
+                previous = null;
             }
             while (nextArrival < arrivals.size() && arrivals.get(nextArrival).job.arrival() <= clock) {
                 PendingJob arriving = arrivals.get(nextArrival++);
                 arriving.readyOrder = nextReadyOrder++;
                 ready.add(arriving);
                 record(trace, arriving.job.arrival(), EventType.ARRIVED, arriving.job.id());
+            }
+
+            if (previous != null && ready.element() != previous) {
+                contextSwitches++;
+                if (contextSwitchCost > 0) {
+                    long end = clock + contextSwitchCost;
+                    timeline.add(new Slice(null, clock, end, SliceType.CONTEXT_SWITCH));
+                    record(trace, clock, EventType.CONTEXT_SWITCH_STARTED, null);
+                    clock = end;
+                    // Admit arrivals during the switch before selecting the next process.
+                    previous = null;
+                    continue;
+                }
             }
 
             PendingJob running = ready.remove();
@@ -93,6 +116,7 @@ public final class SchedulingEngine {
                 record(trace, arriving.job.arrival(), EventType.ARRIVED, arriving.job.id());
             }
             clock = end;
+            previous = running;
             if (running.remaining == 0) {
                 record(trace, clock, EventType.COMPLETED, id);
                 long turnaround = clock - running.job.arrival();
@@ -108,7 +132,7 @@ public final class SchedulingEngine {
                 ready.add(running);
             }
         }
-        return new Result(timeline, trace, metrics);
+        return new Result(timeline, trace, metrics, contextSwitches, contextSwitches * contextSwitchCost);
     }
 
     private static long preemptionTime(Algorithm algorithm, List<PendingJob> arrivals, int nextArrival,
@@ -151,17 +175,26 @@ public final class SchedulingEngine {
         }
     }
 
-    public record Slice(String processId, long start, long end) {}
+    public enum SliceType {
+        CPU, IDLE, CONTEXT_SWITCH
+    }
+
+    public record Slice(String processId, long start, long end, SliceType type) {
+        public Slice(String processId, long start, long end) {
+            this(processId, start, end, processId == null ? SliceType.IDLE : SliceType.CPU);
+        }
+    }
 
     public enum EventType {
-        ARRIVED, DISPATCHED, QUANTUM_EXPIRED, PREEMPTED, COMPLETED
+        ARRIVED, DISPATCHED, QUANTUM_EXPIRED, PREEMPTED, COMPLETED, CONTEXT_SWITCH_STARTED
     }
 
     public record Event(int sequence, long time, EventType type, String processId) {}
 
     public record Metrics(String processId, long completion, long turnaround, long waiting, long response) {}
 
-    public record Result(List<Slice> timeline, List<Event> trace, List<Metrics> metrics) {
+    public record Result(List<Slice> timeline, List<Event> trace, List<Metrics> metrics,
+                         long contextSwitches, long contextSwitchTime) {
         public Result {
             timeline = List.copyOf(timeline);
             trace = List.copyOf(trace);

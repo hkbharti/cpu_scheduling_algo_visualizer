@@ -5,6 +5,7 @@ const form = byId("workload-form");
 const fields = byId("workload-fields");
 const processes = byId("processes");
 const policyPicker = byId("replay-policy");
+const contextSwitchInput = byId("context-switch-cost");
 const compareQuanta = byId("compare-rr-quanta");
 const roundRobinQuanta = [1, 2, 4];
 const example = [
@@ -204,6 +205,10 @@ function tableDetails(label, buildTable) {
     return details;
 }
 
+function sliceLabel(slice) {
+    return slice.type === "CONTEXT_SWITCH" ? "Context switch" : (slice.processId ?? "Idle");
+}
+
 function makePolicyCard(result, processColors) {
     const title = element("div", "", "policy-title");
     title.append(element("h3", policyName(result.policy)));
@@ -214,9 +219,11 @@ function makePolicyCard(result, processColors) {
     const track = element("div", "", "track");
     track.setAttribute("aria-hidden", "true");
     for (const slice of result.timeline) {
-        const name = slice.processId ?? "Idle";
+        const name = sliceLabel(slice);
+        const switching = slice.type === "CONTEXT_SWITCH";
         const width = (slice.end - slice.start) / duration * 100;
-        const block = element("span", width >= 7 ? name : "", slice.processId === null ? "slice idle" : "slice");
+        const style = switching ? "slice context-switch" : (slice.processId === null ? "slice idle" : "slice");
+        const block = element("span", width >= 7 ? (switching ? "Switch" : name) : "", style);
         block.style.flex = `0 0 ${width}%`;
         if (slice.processId !== null) block.style.backgroundColor = processColors.get(slice.processId);
         block.title = `${name} · ${slice.start}–${slice.end}`;
@@ -247,13 +254,15 @@ function makePolicyCard(result, processColors) {
         result.metrics.map((row) => [row.processId, row.completion, row.waiting, row.response, row.turnaround]),
     ));
     const intervals = tableDetails("Timeline intervals", () => makeTable(
-        ["Process", "Start", "End"],
-        result.timeline.map((slice) => [slice.processId ?? "Idle", slice.start, slice.end]),
+        ["Activity", "Start", "End"],
+        result.timeline.map((slice) => [sliceLabel(slice), slice.start, slice.end]),
     ));
+    const switching = element("p",
+        `Switches: ${result.contextSwitches} · Overhead: ${result.contextSwitchTime} ticks`, "switch-summary");
     const card = element("article", "", "policy-card");
     const guide = element("a", `About ${policyName(result.policy)} ↗`, "policy-guide");
     guide.href = `#guide-${result.policy.algorithm.toLowerCase()}`;
-    card.append(title, trackWrap, axis, averages, metrics, intervals, guide);
+    card.append(title, trackWrap, axis, averages, switching, metrics, intervals, guide);
     return card;
 }
 
@@ -268,8 +277,11 @@ function renderComparison(workload) {
     charts.replaceChildren(...results.map((result) => makePolicyCard(result, processColors)));
 
     const entries = [...processColors].map(([id, color]) => legendEntry(id, color));
-    if (results.some(({ timeline }) => timeline.some(({ processId }) => processId === null))) {
-        entries.push(legendEntry("Idle", null));
+    if (results.some(({ timeline }) => timeline.some(({ type }) => type === "IDLE"))) {
+        entries.push(legendEntry("Idle", null, "idle"));
+    }
+    if (results.some(({ timeline }) => timeline.some(({ type }) => type === "CONTEXT_SWITCH"))) {
+        entries.push(legendEntry("Context switch", null, "context-switch"));
     }
     byId("legend").replaceChildren(...entries);
     policyPicker.replaceChildren(...results.map(({ policy }, index) => {
@@ -286,9 +298,9 @@ function renderComparison(workload) {
     renderReplay();
 }
 
-function legendEntry(label, color) {
+function legendEntry(label, color, style = "") {
     const item = element("li");
-    const swatch = element("span", "", color ? "swatch" : "swatch idle");
+    const swatch = element("span", "", `swatch ${style}`);
     if (color) swatch.style.backgroundColor = color;
     item.append(swatch, element("span", label));
     return item;
@@ -301,6 +313,7 @@ function renderReplay() {
     const ready = new Map();
     const completed = [];
     let running = null;
+    let switching = false;
     let dispatchedAt = 0;
     let description = "Before the first event. Step forward to see how the scheduler handles arrivals.";
     for (let i = 0; i < step; i++) {
@@ -313,6 +326,7 @@ function renderReplay() {
                 description = `${processId} arrived and joined the ready queue.`;
                 break;
             case "DISPATCHED":
+                switching = false;
                 ready.delete(processId);
                 running = processId;
                 dispatchedAt = time;
@@ -338,6 +352,10 @@ function renderReplay() {
                 completed.push(processId);
                 description = `${processId} finished its CPU burst.`;
                 break;
+            case "CONTEXT_SWITCH_STARTED":
+                switching = true;
+                description = "A context switch began. Arrivals can join the ready queue while the CPU switches.";
+                break;
         }
     }
     const event = trace[step - 1];
@@ -348,7 +366,7 @@ function renderReplay() {
     progress.value = step;
     byId("event-time").textContent = `Tick ${time}`;
     byId("event-description").textContent = description;
-    byId("running").textContent = running ?? "None";
+    byId("running").textContent = switching ? "Switching" : (running ?? "None");
     const rankField = { SJF: "remaining", SRTF: "remaining", PRIORITY: "priority", MULTILEVEL_QUEUE: "queue" }[policy.algorithm];
     const readyIds = [...ready.values()]
         .sort((first, second) => (first[rankField] ?? 0) - (second[rankField] ?? 0) || first.readyOrder - second.readyOrder)
@@ -416,7 +434,7 @@ form.addEventListener("submit", async (event) => {
         const response = await fetch("/api/v1/simulations", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ workload, policies }),
+            body: JSON.stringify({ workload, policies, contextSwitchCost: contextSwitchInput.valueAsNumber }),
             signal: AbortSignal.timeout(15000),
         });
         const body = await response.json();
@@ -462,6 +480,7 @@ for (const button of experimentButtons) {
         markWorkloadEdited();
         activeExperiment = experiments[button.dataset.experiment];
         compareQuanta.checked = false;
+        contextSwitchInput.value = 0;
         loadWorkload(activeExperiment.workload, activeExperiment.quantum);
         for (const input of form.querySelectorAll('input[name="policy"]')) {
             input.checked = activeExperiment.policies.includes(input.value);

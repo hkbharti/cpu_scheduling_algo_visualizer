@@ -100,6 +100,40 @@ class SimulationControllerTest {
     }
 
     @Test
+    void comparesSwitchOverheadAcrossThreeRoundRobinQuanta() throws Exception {
+        var response = post("""
+                {
+                  "workload":[{"id":"A","arrival":0,"burst":4},
+                              {"id":"B","arrival":1,"burst":1},{"id":"C","arrival":2,"burst":2}],
+                  "policies":[{"algorithm":"ROUND_ROBIN","quantum":1},{"algorithm":"ROUND_ROBIN","quantum":2},
+                              {"algorithm":"ROUND_ROBIN","quantum":4}],
+                  "contextSwitchCost":1
+                }
+                """);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        var json = JsonPath.parse(response.body());
+        assertThat(json.<List<Integer>>read("$.results[*].contextSwitches")).containsExactly(6, 3, 2);
+        assertThat(json.<List<Integer>>read("$.results[*].contextSwitchTime")).containsExactly(6, 3, 2);
+        assertThat(json.<String>read("$.results[2].timeline[1].type")).isEqualTo("CONTEXT_SWITCH");
+        assertThat(json.<Integer>read("$.results[2].timeline[1].start")).isEqualTo(4);
+        assertThat(json.<Integer>read("$.results[2].timeline[1].end")).isEqualTo(5);
+        assertThat(json.<Integer>read("$.results[2].metrics[1].response")).isEqualTo(4);
+        assertThat(json.<Double>read("$.results[2].averages.waiting")).isEqualTo(3.0);
+    }
+
+    @Test
+    void rejectsNegativeContextSwitchCost() throws Exception {
+        var response = post("""
+                {"workload":[{"id":"A","arrival":0,"burst":2}],"policies":[{"algorithm":"FCFS"}],
+                 "contextSwitchCost":-1}
+                """);
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(JsonPath.parse(response.body()).<String>read("$.errors[0].field")).isEqualTo("contextSwitchCost");
+    }
+
+    @Test
     void rejectsFractionalTicks() throws Exception {
         var response = post("""
                 {"workload":[{"id":"A","arrival":0.5,"burst":2}],"policies":[{"algorithm":"FCFS"}]}
