@@ -17,6 +17,8 @@ Use **How to use** for a walkthrough of the inputs and results, and **Algorithm 
 
 **Guided experiments** loads and runs one of three preset comparisons. Try the FCFS convoy effect, SRTF preemption, or Multilevel Queue interruption, then use the checkpoint controls to jump between the events that explain each result. The usual replay controls still let you step through individual events.
 
+With **Round Robin** selected, enable **Compare Round Robin quanta 1, 2, and 4** and run the comparison. Each setting gets its own Gantt chart, metrics, and trace on the same workload. Select the quantum by name in **Trace replay**.
+
 Check [application health](http://localhost:8081/actuator/health). The response should report `UP`. Set the `PORT` environment variable to override port 8081.
 
 ## Scheduling engine

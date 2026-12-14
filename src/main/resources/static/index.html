@@ -96,6 +96,10 @@
                                 <label><input type="checkbox" name="policy" value="PRIORITY"> Priority</label>
                                 <label><input type="checkbox" name="policy" value="MULTILEVEL_QUEUE"> Multilevel Queue</label>
                             </fieldset>
+                            <label class="quantum-comparison" id="rr-comparison-row">
+                                <input id="compare-rr-quanta" type="checkbox">
+                                Compare Round Robin quanta 1, 2, and 4
+                            </label>
                             <div class="quantum" id="rr-quantum-row">
                                 <label for="quantum">Round Robin quantum</label>
                                 <input id="quantum" type="number" value="2" required min="1" max="2147483647" step="1">
@@ -174,7 +178,7 @@
                 </li>
                 <li>
                     <h3>Choose policies and compare</h3>
-                    <p>Select the policies to run. Set a quantum for Round Robin or Multilevel Queue. Priority reads the <strong>Priority</strong> column and Multilevel Queue reads the <strong>Queue</strong> column. Lower numbers rank first.</p>
+                    <p>Select the policies to run. Set a quantum for Round Robin or Multilevel Queue. Select <strong>Compare Round Robin quanta 1, 2, and 4</strong> to run all three Round Robin settings at once. Priority and Multilevel Queue use the <strong>Priority</strong> and <strong>Queue</strong> columns, respectively.</p>
                 </li>
                 <li>
                     <h3>Read the charts and replay</h3>

@@ -5,6 +5,8 @@ const form = byId("workload-form");
 const fields = byId("workload-fields");
 const processes = byId("processes");
 const policyPicker = byId("replay-policy");
+const compareQuanta = byId("compare-rr-quanta");
+const roundRobinQuanta = [1, 2, 4];
 const example = [
     { id: "P1", arrival: 0, burst: 8, priority: 2, queue: 1 },
     { id: "P2", arrival: 1, burst: 3, priority: 1, queue: 0 },
@@ -260,7 +262,10 @@ function renderComparison(workload) {
     const processColors = new Map(workload.map(({ id }, index) => [id, colors[index % colors.length]]));
     duration = Math.max(...results.map(({ timeline }) => timeline.at(-1).end));
     cursors = [];
-    byId("charts").replaceChildren(...results.map((result) => makePolicyCard(result, processColors)));
+    const hasQuantumComparison = results.filter(({ policy }) => policy.algorithm === "ROUND_ROBIN").length > 1;
+    const charts = byId("charts");
+    charts.classList.toggle("quantum-results", hasQuantumComparison);
+    charts.replaceChildren(...results.map((result) => makePolicyCard(result, processColors)));
 
     const entries = [...processColors].map(([id, color]) => legendEntry(id, color));
     if (results.some(({ timeline }) => timeline.some(({ processId }) => processId === null))) {
@@ -268,7 +273,10 @@ function renderComparison(workload) {
     }
     byId("legend").replaceChildren(...entries);
     policyPicker.replaceChildren(...results.map(({ policy }, index) => {
-        const option = element("option", policyName(policy));
+        const label = hasQuantumComparison && policy.algorithm === "ROUND_ROBIN"
+            ? `${policyName(policy)} · Quantum ${policy.quantum}`
+            : policyName(policy);
+        const option = element("option", label);
         option.value = index;
         return option;
     }));
@@ -368,8 +376,10 @@ function selectedPolicies() {
 
 function updateQuantumFields() {
     const selected = selectedPolicies();
+    compareQuanta.disabled = !selected.includes("ROUND_ROBIN");
+    byId("rr-comparison-row").hidden = compareQuanta.disabled;
     for (const [algorithm, input] of Object.entries(quantumInputs)) {
-        input.disabled = !selected.includes(algorithm);
+        input.disabled = !selected.includes(algorithm) || (algorithm === "ROUND_ROBIN" && compareQuanta.checked);
         input.parentElement.hidden = input.disabled;
     }
 }
@@ -384,10 +394,15 @@ form.addEventListener("submit", async (event) => {
         priority: row.querySelector('[data-field="priority"]').valueAsNumber,
         queue: row.querySelector('[data-field="queue"]').valueAsNumber,
     }));
-    const policies = selectedPolicies().map((algorithm) => {
+    const compareRoundRobin = compareQuanta.checked && !compareQuanta.disabled;
+    const policies = compareRoundRobin
+        ? roundRobinQuanta.map((quantum) => ({ algorithm: "ROUND_ROBIN", quantum }))
+        : [];
+    const singleRuns = selectedPolicies().filter((algorithm) => !compareRoundRobin || algorithm !== "ROUND_ROBIN");
+    for (const algorithm of singleRuns) {
         const input = quantumInputs[algorithm];
-        return input ? { algorithm, quantum: input.valueAsNumber } : { algorithm };
-    });
+        policies.push(input ? { algorithm, quantum: input.valueAsNumber } : { algorithm });
+    }
     if (policies.length === 0) {
         showErrors(["Select at least one policy to compare."]);
         return;
@@ -446,6 +461,7 @@ for (const button of experimentButtons) {
     button.addEventListener("click", () => {
         markWorkloadEdited();
         activeExperiment = experiments[button.dataset.experiment];
+        compareQuanta.checked = false;
         loadWorkload(activeExperiment.workload, activeExperiment.quantum);
         for (const input of form.querySelectorAll('input[name="policy"]')) {
             input.checked = activeExperiment.policies.includes(input.value);
@@ -476,4 +492,5 @@ byId("next-event").addEventListener("click", () => {
 });
 
 loadWorkload(example);
+updateQuantumFields();
 form.requestSubmit();
