@@ -184,16 +184,28 @@
             <div class="section-intro"><h2 id="usage-heading">How to use the simulator</h2></div>
             <ol class="usage-grid">
                 <li>
-                    <h3>Set up a workload</h3>
-                    <p>Load the example, import a saved JSON file, or enter your own processes. Give each one a unique ID, an arrival tick of zero or later, and a burst of at least one tick. Use <strong>Export JSON</strong> to save your current workload and settings.</p>
+                    <h3>Start with an experiment</h3>
+                    <p>Open <a class="policy-guide usage-link" href="#experiments">Guided experiments</a> and run the FCFS convoy, SRTF preemption, or Multilevel Queue experiment. Each one loads and runs a preset comparison. Use <strong>Next checkpoint</strong> to jump to the replay events that explain the result.</p>
                 </li>
                 <li>
-                    <h3>Choose policies and compare</h3>
-                    <p>Select the policies to run. Set a quantum for Round Robin or Multilevel Queue. Select <strong>Compare Round Robin quanta 1, 2, and 4</strong> to run all three Round Robin settings at once. Priority and Multilevel Queue use the <strong>Priority</strong> and <strong>Queue</strong> columns, respectively.</p>
+                    <h3>Set up your own workload</h3>
+                    <p>In <a class="policy-guide usage-link" href="#workload-heading">Workload</a>, select <strong>Load example</strong>, edit the rows, or choose <strong>Import JSON</strong>. Each process needs a unique ID, an arrival tick of zero or later, and a burst of at least one tick. Lower numbers run first in the <strong>Priority</strong> and <strong>Queue</strong> columns.</p>
                 </li>
                 <li>
-                    <h3>Read the charts and replay</h3>
-                    <p>Each color identifies a process. Expand <strong>Timeline intervals</strong> for exact start and end ticks, or <strong>Per-process metrics</strong> for individual results. In <strong>Trace replay</strong>, choose a policy and step through its ready queue and CPU state.</p>
+                    <h3>Choose policies and quanta</h3>
+                    <p>Select the policies you want to run. Enter a quantum for Round Robin or Multilevel Queue when selected. With Round Robin selected, enable <strong>Compare Round Robin quanta 1, 2, and 4</strong> to run those three settings side by side. Select <strong>Compare schedules</strong> to run your choices.</p>
+                </li>
+                <li>
+                    <h3>Measure switching overhead</h3>
+                    <p>Run the workload with <strong>Context-switch cost</strong> set to 0, then try 1 tick and compare again. Look for striped switch intervals in the Gantt charts. Compare switch counts, overhead, and average waiting, response, and turnaround times across runs.</p>
+                </li>
+                <li>
+                    <h3>Inspect and replay the results</h3>
+                    <p>Expand <strong>Timeline intervals</strong> for exact ticks or <strong>Per-process metrics</strong> for individual results. In <strong>Trace replay</strong>, select a policy or quantum and use <strong>Previous</strong> and <strong>Next event</strong> to follow the running process, ready queue, and completions.</p>
+                </li>
+                <li>
+                    <h3>Save or share a workload</h3>
+                    <p><strong>Export JSON</strong> downloads your current processes, selected policies, quanta, and switch cost. To reproduce a comparison, choose <strong>Import JSON</strong>, review the restored settings, then select <strong>Compare schedules</strong>.</p>
                 </li>
             </ol>
             <p class="model-note"><strong>Simulation model.</strong> One CPU and one burst per process. Context-switch cost defaults to zero. The first dispatch, dispatches after idle gaps, and consecutive slices of the same process incur no cost. Arrivals during a switch enter the ready queue before the next dispatch.</p>

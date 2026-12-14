@@ -190,6 +190,7 @@ tbody th { text-align: left; overflow-wrap: anywhere; }
     color: var(--accent-dark); background: var(--soft); font-size: .82rem; font-weight: 750;
 }
 .usage-grid p, .guide-intro, .algorithm-card p, .algorithm-card dd { margin-top: .38rem; color: var(--muted); font-size: .88rem; }
+.usage-grid .usage-link { display: inline; margin: 0; font-size: inherit; text-decoration: underline; }
 .model-note { margin-top: .75rem; padding: .75rem .95rem; border-left: 3px solid var(--accent); background: #ebedf9; color: #3f4b63; font-size: .86rem; }
 .guide-intro { margin-bottom: .95rem; }
 .algorithm-heading { display: flex; gap: .45rem; justify-content: space-between; align-items: baseline; }
