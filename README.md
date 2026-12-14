@@ -21,6 +21,36 @@ Each result includes timeline intervals (`[start, end)`), completion, turnaround
 
 For example, with A arriving at 0 for 4 ticks, B arriving at 1 for 1 tick, and C arriving at 2 for 2 ticks, FCFS runs A from 0–4, B from 4–5, then C from 5–7. Round Robin with quantum 2 runs A from 0–2, B from 2–3, C from 3–5, then A from 5–7.
 
+## Compare policies via the API
+
+Send a JSON request to `POST /api/v1/simulations`. This PowerShell example compares FCFS and Round Robin on the same workload.
+
+```powershell
+$body = @'
+{
+  "workload": [
+    {"id": "A", "arrival": 0, "burst": 4},
+    {"id": "B", "arrival": 1, "burst": 1},
+    {"id": "C", "arrival": 2, "burst": 2}
+  ],
+  "policies": [
+    {"algorithm": "FCFS"},
+    {"algorithm": "ROUND_ROBIN", "quantum": 2}
+  ]
+}
+'@
+Invoke-RestMethod -Method Post -Uri http://localhost:8081/api/v1/simulations `
+    -ContentType application/json -Body $body | ConvertTo-Json -Depth 10
+```
+
+The response has a `results` array in policy request order. Each entry contains the policy settings, `timeline`, per-process `metrics`, workload `averages` for turnaround, waiting, and response, and an ordered `trace` for replay. In this example, the FCFS average response time is 2 ticks and the Round Robin average is 2/3 of a tick. To compare different quanta, add another `ROUND_ROBIN` configuration.
+
+Process IDs must be nonblank and unique. Arrival times are nonnegative integers, and burst times and Round Robin quanta are positive integers. Omit quantum for FCFS. Each request accepts up to 1,000 processes, 10 policy configurations, and 10,000 CPU timeline slices across all runs. Invalid requests return HTTP 400 with field errors. A zero Round Robin quantum, for example, returns:
+
+```json
+{"errors":[{"field":"policies[1].quantum","message":"Quantum must be a positive integer"}]}
+```
+
 ## Build sequence
 
 1. Bootstrap the Spring Boot application and verify its health endpoint.
