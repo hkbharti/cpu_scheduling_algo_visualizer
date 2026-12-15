@@ -7,6 +7,10 @@ pipeline {
         timeout(time: 40, unit: 'MINUTES')
     }
 
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
     parameters {
         choice(name: 'RELEASE_ACTION', choices: ['verify', 'publish', 'deploy'],
                description: 'Verify locally, publish the tested image, or publish and deploy it to Render.')
@@ -23,12 +27,19 @@ pipeline {
             steps {
                 checkout scm
                 script {
-                    if (params.RELEASE_ACTION != 'verify' && env.BRANCH_NAME != 'v2') {
+                    def automaticDeploy = env.BRANCH_NAME == 'v2' &&
+                        !currentBuild.getBuildCauses('hudson.triggers.SCMTrigger$SCMTriggerCause').isEmpty()
+                    env.REQUESTED_RELEASE_ACTION = automaticDeploy ? 'deploy' : params.RELEASE_ACTION
+                    if (automaticDeploy) {
+                        env.RENDER_SERVICE_ID = 'srv-dcgcak29lscs73cb3ts0'
+                    }
+                    if (env.REQUESTED_RELEASE_ACTION != 'verify' && env.BRANCH_NAME != 'v2') {
                         error('Publishing and deployment are allowed only from v2.')
                     }
-                    if (params.RELEASE_ACTION == 'deploy' && !params.RENDER_SERVICE_ID) {
+                    if (env.REQUESTED_RELEASE_ACTION == 'deploy' && !env.RENDER_SERVICE_ID) {
                         error('Set RENDER_SERVICE_ID for a Render deployment.')
                     }
+                    echo "Release action: ${env.REQUESTED_RELEASE_ACTION}"
                     def revision = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
                     env.LOCAL_IMAGE = "cpu-scheduling-visualizer-ci:${revision}-${env.BUILD_NUMBER}"
                     env.PUBLISHED_IMAGE = "${env.IMAGE_REPOSITORY}:${revision}-${env.BUILD_NUMBER}"
@@ -77,7 +88,7 @@ fi
             when {
                 allOf {
                     branch 'v2'
-                    expression { params.RELEASE_ACTION in ['publish', 'deploy'] }
+                    expression { env.REQUESTED_RELEASE_ACTION in ['publish', 'deploy'] }
                 }
             }
             steps {
@@ -108,7 +119,7 @@ printf '%s@%s\n' "$IMAGE_REPOSITORY" "$digest" > target/release-image.txt
             when {
                 allOf {
                     branch 'v2'
-                    expression { params.RELEASE_ACTION == 'deploy' }
+                    expression { env.REQUESTED_RELEASE_ACTION == 'deploy' }
                 }
             }
             steps {
