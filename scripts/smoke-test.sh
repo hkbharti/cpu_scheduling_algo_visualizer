@@ -4,10 +4,10 @@ set -euo pipefail
 base_url=${1:?Usage: bash scripts/smoke-test.sh BASE_URL}
 base_url=${base_url%/}
 
-curl --fail --silent --show-error --max-time 5 \
-    --retry 12 --retry-delay 2 --retry-max-time 45 --retry-connrefused \
-    "$base_url/actuator/health" |
-    python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin)["status"] == "UP" else "Application health is not UP")'
+health=$(curl --fail --silent --show-error --max-time 5 \
+    --retry 20 --retry-delay 2 --retry-max-time 45 --retry-all-errors \
+    "$base_url/actuator/health")
+python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin)["status"] == "UP" else "Application health is not UP")' <<< "$health"
 
 page=$(curl --fail --silent --show-error --max-time 10 "$base_url/")
 if [[ $page != *'id="workload-form"'* ]]; then
